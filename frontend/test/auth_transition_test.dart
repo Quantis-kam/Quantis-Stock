@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -343,5 +344,55 @@ void main() {
 
     ApiClient.clearToken();
     await tester.pump();
+  });
+
+  test('isTransientCloudColdStartError détecte les erreurs de réveil Render/Cloudflare sans réessayer 401/400', () {
+    final req = RequestOptions(path: '/dashboard/patrimoine');
+    expect(
+      ApiClient.isTransientCloudColdStartError(
+        DioException(requestOptions: req, type: DioExceptionType.receiveTimeout),
+      ),
+      isTrue,
+    );
+    expect(
+      ApiClient.isTransientCloudColdStartError(
+        DioException(
+          requestOptions: req,
+          type: DioExceptionType.badResponse,
+          response: Response(requestOptions: req, statusCode: 502),
+        ),
+      ),
+      isTrue,
+    );
+    expect(
+      ApiClient.isTransientCloudColdStartError(
+        DioException(
+          requestOptions: req,
+          type: DioExceptionType.badResponse,
+          response: Response(requestOptions: req, statusCode: 524),
+        ),
+      ),
+      isTrue,
+    );
+    expect(
+      ApiClient.isTransientCloudColdStartError(
+        DioException(
+          requestOptions: req,
+          type: DioExceptionType.badResponse,
+          response: Response(requestOptions: req, statusCode: 401),
+        ),
+      ),
+      isFalse,
+    );
+    expect(
+      ApiClient.isTransientCloudColdStartError(
+        DioException(
+          requestOptions: req,
+          type: DioExceptionType.badResponse,
+          response: Response(requestOptions: req, statusCode: 400),
+        ),
+      ),
+      isFalse,
+    );
   });
 }

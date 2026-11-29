@@ -29,17 +29,37 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
   Map<String, dynamic>? _activeSession;
   Map<String, dynamic>? _patrimoine;
   bool _loading = true;
+  bool _loadFailed = false;
   String _userRole = 'ADMIN';
 
   @override
   void initState() {
     super.initState();
     _userRole = ApiClient.userRole ?? 'ADMIN';
+    ApiClient.serverStatusNotifier.addListener(_onServerStatusChanged);
     _loadDashboardData();
   }
 
+  @override
+  void dispose() {
+    ApiClient.serverStatusNotifier.removeListener(_onServerStatusChanged);
+    super.dispose();
+  }
+
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    if (ApiClient.serverStatusNotifier.value == ServerConnectionStatus.connected &&
+        _patrimoine == null &&
+        !_loading) {
+      _loadDashboardData();
+    }
+  }
+
   Future<void> _loadDashboardData() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
     try {
       final sessionFuture = _api.get('/caisses/session-active');
       final patrimoineFuture = _api.get('/dashboard/patrimoine');
@@ -59,11 +79,17 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
           if (res1 != null) {
             _patrimoine = res1.data?['data'] as Map<String, dynamic>?;
           }
+          _loadFailed = res0 == null && res1 == null && _patrimoine == null;
           _loading = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loadFailed = _patrimoine == null;
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -197,6 +223,41 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
             children: [
               // Banner Welcome
               _buildWelcomeBanner(user),
+              if (_loadFailed) ...[
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFCD34D)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.cloud_sync_rounded, color: Color(0xFFB45309), size: 22),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Le serveur Cloud met un instant à répondre. Cliquez sur Recharger pour afficher vos chiffres.',
+                          style: TextStyle(fontSize: 12.5, color: Color(0xFF92400E), fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: _loadDashboardData,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: QuantisColors.royalBlue,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          minimumSize: const Size(0, 34),
+                        ),
+                        child: const Text('Recharger', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 24),
 
               // SYNTHÈSE DU PATRIMOINE D'ENTREPRISE (NAFA STOCK REFERENCE)

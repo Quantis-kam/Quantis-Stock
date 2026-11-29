@@ -185,6 +185,59 @@ class _QuantisStockAppState extends State<QuantisStockApp>
           return Stack(
             children: [
               if (child != null) child,
+              if (ApiClient.isAuthenticated && !ApiClient.isSessionLocked)
+                ValueListenableBuilder<bool>(
+                  valueListenable: ApiClient.serverWakingNotifier,
+                  builder: (_, waking, __) {
+                    if (!waking) return const SizedBox.shrink();
+                    return Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: SafeArea(
+                        bottom: false,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          child: Center(
+                            child: Material(
+                              elevation: 4,
+                              borderRadius: BorderRadius.circular(24),
+                              color: QuantisColors.blueDark,
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: QuantisColors.luxuryGold,
+                                      ),
+                                    ),
+                                    SizedBox(width: 10),
+                                    Flexible(
+                                      child: Text(
+                                        'Réveil du serveur Cloud… les données arrivent',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               if (ApiClient.isAuthenticated && ApiClient.isSessionLocked)
                 const Positioned.fill(child: PinLockScreen()),
             ],
@@ -662,7 +715,7 @@ class _MainShellState extends State<MainShell> {
           const SizedBox(height: 20),
           Center(
             child: Text(
-              'Quantis Stock • Version 1.4.3',
+              'Quantis Stock • Version 1.4.4',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,

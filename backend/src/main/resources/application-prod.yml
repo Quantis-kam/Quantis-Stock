@@ -10,10 +10,12 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: ${DB_POOL_MAX:5}
-      minimum-idle: ${DB_POOL_MIN_IDLE:1}
-      idle-timeout: 120000
-      max-lifetime: 300000
-      connection-timeout: 25000
+      minimum-idle: ${DB_POOL_MIN_IDLE:0}
+      idle-timeout: 60000
+      max-lifetime: 240000
+      validation-timeout: 5000
+      connection-timeout: 20000
+      initialization-fail-timeout: -1
 
   jpa:
     hibernate:

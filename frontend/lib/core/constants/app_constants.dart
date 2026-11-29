@@ -104,9 +104,9 @@ class ApiConstants {
 
   static String baseUrl = defaultBaseUrl;
 
-  /// Timeout en secondes (tolérant au réveil à froid Cloud Free Tier)
-  static const int connectTimeout = 30;
-  static const int receiveTimeout = 45;
+  /// Timeout en secondes (tolérant au réveil à froid Cloud Render Free Tier)
+  static const int connectTimeout = 35;
+  static const int receiveTimeout = 65;
 
   // Endpoints
   static const String auth = '/auth';

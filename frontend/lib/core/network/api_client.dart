@@ -21,6 +21,8 @@ class ApiClient {
       ValueNotifier<String>(ApiConstants.baseUrl);
   static final ValueNotifier<ServerConnectionStatus> serverStatusNotifier =
       ValueNotifier<ServerConnectionStatus>(ServerConnectionStatus.unknown);
+  /// Indique qu'une requête Cloud est en attente du réveil à froid du serveur (Render Free Tier).
+  static final ValueNotifier<bool> serverWakingNotifier = ValueNotifier<bool>(false);
 
   static Dio? _dio;
   static String? _accessToken;
@@ -414,12 +416,27 @@ class ApiClient {
         final isCloud = ApiConstants.isCloudUrl;
         final refreshDio = Dio(BaseOptions(
           baseUrl: ApiConstants.baseUrl,
-          connectTimeout: Duration(seconds: isCloud ? 35 : 15),
-          receiveTimeout: Duration(seconds: isCloud ? 45 : 20),
+          connectTimeout: Duration(seconds: isCloud ? 45 : 15),
+          receiveTimeout: Duration(seconds: isCloud ? 65 : 20),
         ));
-        final res = await refreshDio.post('/auth/refresh', data: {
-          'refreshToken': _refreshToken,
-        });
+        Response<dynamic> res;
+        try {
+          res = await refreshDio.post('/auth/refresh', data: {
+            'refreshToken': _refreshToken,
+          });
+        } on DioException catch (firstErr) {
+          if (isCloud && isTransientCloudColdStartError(firstErr)) {
+            serverWakingNotifier.value = true;
+            await Future.delayed(const Duration(seconds: 3));
+            res = await refreshDio.post('/auth/refresh', data: {
+              'refreshToken': _refreshToken,
+            });
+          } else {
+            rethrow;
+          }
+        }
+        serverWakingNotifier.value = false;
+        serverStatusNotifier.value = ServerConnectionStatus.connected;
         final data = res.data['data'] as Map<String, dynamic>?;
         final newAccessToken = data?['accessToken'] as String?;
         final newRefreshToken = data?['refreshToken'] as String?;
@@ -598,6 +615,26 @@ class ApiClient {
     return future;
   }
 
+  /// Retourne `true` si l'erreur Dio correspond à un réveil à froid transitoire
+  /// du backend Cloud (Render Free Tier / proxy Cloudflare : 502, 503, 504, 520, 522, 524 ou timeout).
+  static bool isTransientCloudColdStartError(DioException error) {
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.connectionError) {
+      return true;
+    }
+    final code = error.response?.statusCode;
+    return code == 502 || code == 503 || code == 504 || code == 520 || code == 522 || code == 524;
+  }
+
+  static void _cancelWakeTimer(RequestOptions options) {
+    final timer = options.extra.remove('_wakeTimer');
+    if (timer is Timer) {
+      timer.cancel();
+    }
+  }
+
   static Dio get instance {
     if (_dio != null) {
       _dio!.options.baseUrl = ApiConstants.baseUrl;
@@ -624,6 +661,12 @@ class ApiClient {
             path.contains('/auth/refresh') ||
             path.contains('/public/') ||
             path.contains('/health');
+        if (ApiConstants.isCloudUrl && !path.contains('/health')) {
+          _cancelWakeTimer(options);
+          options.extra['_wakeTimer'] = Timer(const Duration(seconds: 4), () {
+            serverWakingNotifier.value = true;
+          });
+        }
         if (!isPublicOrAuth && !skipAuthRetry && _refreshToken != null) {
           if (_activeRefreshFuture != null) {
             // Partager le rafraîchissement déjà en cours pour éviter une salve de 401 inutiles
@@ -638,12 +681,54 @@ class ApiClient {
         return handler.next(options);
       },
       onResponse: (response, handler) {
+        _cancelWakeTimer(response.requestOptions);
+        if (serverWakingNotifier.value) {
+          serverWakingNotifier.value = false;
+        }
         if (serverStatusNotifier.value != ServerConnectionStatus.connected) {
           serverStatusNotifier.value = ServerConnectionStatus.connected;
         }
         return handler.next(response);
       },
       onError: (error, handler) async {
+        _cancelWakeTimer(error.requestOptions);
+
+        // 0. Reprise automatique transparente en cas de réveil à froid Cloud (Render Free Tier)
+        //    pour toutes les requêtes de lecture (GET), afin d'éviter d'avoir à rafraîchir Render à la main.
+        final method = error.requestOptions.method.toUpperCase();
+        final retryCount = (error.requestOptions.extra['_cloudRetryCount'] as int?) ?? 0;
+        final skipCloudRetry = error.requestOptions.extra['_skipCloudRetry'] == true;
+        if (ApiConstants.isCloudUrl &&
+            method == 'GET' &&
+            !skipCloudRetry &&
+            retryCount < 2 &&
+            isTransientCloudColdStartError(error)) {
+          serverWakingNotifier.value = true;
+          final nextRetry = retryCount + 1;
+          await Future.delayed(Duration(milliseconds: nextRetry == 1 ? 2500 : 4000));
+          try {
+            if (_refreshToken != null && JwtTokenUtils.isExpired(_accessToken)) {
+              await _performRefresh();
+            }
+            error.requestOptions.extra['_cloudRetryCount'] = nextRetry;
+            error.requestOptions.baseUrl = ApiConstants.baseUrl;
+            if (_accessToken != null) {
+              error.requestOptions.headers['Authorization'] = 'Bearer $_accessToken';
+            }
+            final retryRes = await dio.fetch(error.requestOptions);
+            serverWakingNotifier.value = false;
+            return handler.resolve(retryRes);
+          } on DioException catch (retryErr) {
+            serverWakingNotifier.value = false;
+            return handler.next(retryErr);
+          } catch (_) {
+            serverWakingNotifier.value = false;
+            return handler.next(error);
+          }
+        }
+        if (serverWakingNotifier.value && retryCount >= 2) {
+          serverWakingNotifier.value = false;
+        }
         // 1. Reconnexion automatique transparente en mode réseau local (Wi-Fi <-> Point d'accès)
         final isNetworkDown = error.type == DioExceptionType.connectionError ||
             error.type == DioExceptionType.connectionTimeout;
@@ -872,6 +957,7 @@ class ApiClient {
     pendingPinSetupPrompt = false;
     SessionManager.instance.stopSession();
     SyncManager.instance.stop();
+    serverWakingNotifier.value = false;
     sessionLockedNotifier.value = false;
     authStateNotifier.value = false;
     try {

@@ -26,24 +26,29 @@ public class HealthController {
     @Value("${app.discovery.udp-port:45808}")
     private int discoveryPort;
 
+    @Value("${app.discovery.enabled:true}")
+    private boolean discoveryEnabled;
+
     @GetMapping({"/health", "/auth/health", "/network/info"})
     public ApiResponse<Map<String, Object>> health() {
-        List<NetworkUtils.InterfaceInfo> interfaces = NetworkUtils.getActiveInterfaces();
-        List<String> ips = interfaces.stream().map(NetworkUtils.InterfaceInfo::ip).distinct().toList();
-        String primaryIp = NetworkUtils.getPrimaryIp(interfaces);
-
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("status", "UP");
         data.put("application", "Quantis Stock API");
-        data.put("version", "1.0.0");
+        data.put("version", "1.4.4");
         data.put("timestamp", Instant.now().toString());
         data.put("port", serverPort);
-        data.put("discoveryPort", discoveryPort);
-        data.put("primaryIp", primaryIp);
-        data.put("localIps", ips);
-        data.put("interfaces", interfaces.stream().map(NetworkUtils.InterfaceInfo::toMap).toList());
-        data.put("webUrl", "http://" + primaryIp + ":3000");
-        data.put("apiUrl", "http://" + primaryIp + ":" + serverPort + contextPath);
+
+        if (discoveryEnabled) {
+            List<NetworkUtils.InterfaceInfo> interfaces = NetworkUtils.getActiveInterfaces();
+            List<String> ips = interfaces.stream().map(NetworkUtils.InterfaceInfo::ip).distinct().toList();
+            String primaryIp = NetworkUtils.getPrimaryIp(interfaces);
+            data.put("discoveryPort", discoveryPort);
+            data.put("primaryIp", primaryIp);
+            data.put("localIps", ips);
+            data.put("interfaces", interfaces.stream().map(NetworkUtils.InterfaceInfo::toMap).toList());
+            data.put("webUrl", "http://" + primaryIp + ":3000");
+            data.put("apiUrl", "http://" + primaryIp + ":" + serverPort + contextPath);
+        }
 
         return ApiResponse.success(data);
     }

@@ -10,14 +10,16 @@ COPY pom.xml .
 RUN mvn dependency:go-offline -B
 
 COPY src ./src
-RUN mvn package -DskipTests -B
+RUN mvn package -DskipTests -B \
+    && cp /workspace/target/*.jar /workspace/app.jar \
+    && java -Djarmode=tools -jar /workspace/app.jar extract --destination /workspace/extracted
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
 RUN addgroup -S quantis && adduser -S quantis -G quantis
 
-COPY --from=build /workspace/target/*.jar /app/app.jar
+COPY --from=build /workspace/extracted /app
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/docker-entrypoint.sh && chown -R quantis:quantis /app
 
