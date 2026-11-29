@@ -1,15 +1,17 @@
 {
     "id": "/",
-    "name": "Quantis Stock - Gestion de Stock & Ventes",
-    "short_name": "Quantis Stock",
+    "name": "Quantis-Stock — Logiciel de Gestion de Stock, POS & Facturation",
+    "short_name": "Quantis-Stock",
+    "lang": "fr",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
-    "background_color": "#202978",
-    "theme_color": "#202978",
-    "description": "Quantis Stock — Application de gestion de stock, ventes et facturation.",
+    "background_color": "#0A1A5E",
+    "theme_color": "#1E2F97",
+    "description": "Logiciel professionnel de gestion de stock, caisse POS tactile, facturation PDF WhatsApp et suivi des crédits clients pour commerces, boutiques et PME au Burkina Faso et en Afrique de l'Ouest.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
+    "categories": ["business", "finance", "productivity"],
     "icons": [
         {
             "src": "icons/Icon-192.png",

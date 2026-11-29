@@ -1,3 +1,7 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
 /
   Cache-Control: no-cache, no-store, must-revalidate
 
@@ -21,3 +25,13 @@
 
 /version.json
   Cache-Control: no-cache, no-store, must-revalidate
+
+/robots.txt
+  Cache-Control: public, max-age=3600
+
+/sitemap.xml
+  Cache-Control: public, max-age=3600
+  Content-Type: application/xml; charset=utf-8
+
+/og-image.png
+  Cache-Control: public, max-age=86400

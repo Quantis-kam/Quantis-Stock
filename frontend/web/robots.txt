@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+
+# Sitemap officiel Quantis-Stock
+Sitemap: https://stock.quantisbf.com/sitemap.xml
+

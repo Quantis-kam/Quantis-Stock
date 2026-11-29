@@ -1,37 +1,271 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Quantis-Stock — Logiciel de gestion de stock, caisse POS tactile, facturation PDF et suivi des crédits clients pour commerces et PME.">
 
-  <!-- iOS meta tags & icons -->
+  <!-- SEO Principal -->
+  <title>Quantis-Stock — Logiciel de Gestion de Stock, Caisse POS &amp; Facturation (Burkina Faso &amp; Afrique)</title>
+  <meta name="description" content="Quantis-Stock : logiciel professionnel de gestion de stock, caisse tactile POS, facturation PDF WhatsApp, suivi des crédits clients et multi-dépôts pour boutiques et PME au Burkina Faso et en Afrique de l'Ouest. Dès 100 000 FCFA (1re année) ou 10 100 FCFA/mois.">
+  <meta name="keywords" content="Quantis-Stock, logiciel gestion de stock, gestion de stock Burkina Faso, logiciel caisse POS Ouagadougou, facturation PDF WhatsApp, suivi crédit client, logiciel boutique PME FCFA, gestion multi-dépôts, inventaire stock, caisse Orange Money Wave Moov Money, logiciel commerce Afrique de l'Ouest">
+  <meta name="author" content="Quantis Burkina Faso">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  <meta name="googlebot" content="index, follow">
+  <meta name="theme-color" content="#1E2F97">
+  <meta name="geo.region" content="BF">
+  <meta name="geo.placename" content="Ouagadougou, Burkina Faso">
+  <link rel="canonical" href="https://stock.quantisbf.com/">
+  <link rel="alternate" hreflang="fr" href="https://stock.quantisbf.com/">
+  <link rel="alternate" hreflang="x-default" href="https://stock.quantisbf.com/">
+
+  <!-- Open Graph (Facebook, WhatsApp, LinkedIn, Google Discover) -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:site_name" content="Quantis-Stock">
+  <meta property="og:url" content="https://stock.quantisbf.com/">
+  <meta property="og:title" content="Quantis-Stock — Logiciel de Gestion de Stock, Caisse POS &amp; Facturation">
+  <meta property="og:description" content="Pilotez votre stock, vos ventes, vos factures PDF WhatsApp et vos crédits clients sans aucune perte. Web, Android &amp; PC. Offre 1re année : 100 000 FCFA (base 120 000 FCFA/an) ou 10 100 FCFA/mois.">
+  <meta property="og:image" content="https://stock.quantisbf.com/og-image.png">
+  <meta property="og:image:secure_url" content="https://stock.quantisbf.com/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quantis-Stock — Logiciel de gestion de stock, caisse POS et facturation PDF en FCFA">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Quantis-Stock — Gestion de Stock, Caisse POS &amp; Facturation PDF">
+  <meta name="twitter:description" content="Logiciel complet de gestion de stock, caisse POS tactile, facturation WhatsApp et suivi des crédits clients pour commerces et PME en FCFA.">
+  <meta name="twitter:image" content="https://stock.quantisbf.com/og-image.png">
+
+  <!-- iOS & PWA meta tags -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="quantis_stock">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Quantis-Stock">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>Quantis-Stock — Gestion de Stock & Ventes</title>
+  <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
+
+  <!-- Données structurées JSON-LD (Schema.org) pour Rich Snippets Google -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://stock.quantisbf.com/#organization",
+        "name": "Quantis Burkina Faso",
+        "url": "https://stock.quantisbf.com/",
+        "logo": "https://stock.quantisbf.com/icons/Icon-512.png",
+        "email": "contact@quantisbf.com",
+        "telephone": "+22665189261",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Ouagadougou",
+          "addressCountry": "BF"
+        },
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "telephone": "+22665189261",
+          "email": "contact@quantisbf.com",
+          "contactType": "sales",
+          "availableLanguage": ["French"]
+        }
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://stock.quantisbf.com/#software",
+        "name": "Quantis-Stock",
+        "alternateName": ["Quantis Stock", "Logiciel Quantis-Stock"],
+        "url": "https://stock.quantisbf.com/",
+        "image": "https://stock.quantisbf.com/og-image.png",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web, Android, Windows, iOS",
+        "inLanguage": "fr",
+        "description": "Logiciel professionnel tout-en-un de gestion de stock, caisse POS tactile, facturation PDF partageable sur WhatsApp, suivi strict des crédits clients, multi-dépôts et trésorerie en FCFA pour boutiques, commerces et PME.",
+        "publisher": { "@id": "https://stock.quantisbf.com/#organization" },
+        "featureList": [
+          "Caisse POS tactile et impression tickets 80mm",
+          "Encaissement Espèces, Orange Money, Wave, Moov Money, Carte et Crédit client",
+          "Factures PDF, devis, bons de commande et bons de livraison partagés sur WhatsApp",
+          "Suivi nominatif des créances et règlements de crédits clients",
+          "Gestion multi-dépôts, mouvements de stock, inventaires et alertes rupture",
+          "Multi-utilisateurs avec permissions granulaires et verrouillage rapide par Code PIN"
+        ],
+        "offers": [
+          {
+            "@type": "Offer",
+            "name": "Abonnement Annuel — Offre 1re année nouveau client (-20 000 FCFA)",
+            "price": "100000",
+            "priceCurrency": "XOF",
+            "availability": "https://schema.org/InStock",
+            "url": "https://stock.quantisbf.com/guide-tarifs-quantis-stock.html"
+          },
+          {
+            "@type": "Offer",
+            "name": "Abonnement Annuel — Tarif standard (dès la 2e année)",
+            "price": "120000",
+            "priceCurrency": "XOF",
+            "availability": "https://schema.org/InStock",
+            "url": "https://stock.quantisbf.com/guide-tarifs-quantis-stock.html"
+          },
+          {
+            "@type": "Offer",
+            "name": "Abonnement Mensuel flexible (sans la remise -20 000 FCFA)",
+            "price": "10100",
+            "priceCurrency": "XOF",
+            "availability": "https://schema.org/InStock",
+            "url": "https://stock.quantisbf.com/guide-tarifs-quantis-stock.html"
+          }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://stock.quantisbf.com/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Combien coûte le logiciel Quantis-Stock ?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "L'abonnement annuel de base est à 120 000 FCFA par an, avec une offre de bienvenue à 100 000 FCFA (-20 000 FCFA) pour la 1re année de collaboration. Une formule mensuelle flexible à 10 100 FCFA par mois (sans la remise de -20 000 FCFA) est également disponible sans engagement."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Sur quels appareils fonctionne Quantis-Stock ?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Quantis-Stock fonctionne directement dans le navigateur Web sur stock.quantisbf.com, sur application Android (APK / PWA) et sur ordinateur PC Windows ou Mac, avec synchronisation temps réel multi-appareils."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Quantis-Stock permet-il de suivre les crédits et créances clients ?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Oui. Chaque vente à crédit exige l'identification du client (nom et téléphone), enregistre automatiquement sa créance, permet les règlements partiels ou complets et offre la relance directe sur WhatsApp en 1 clic."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Comment créer un compte entreprise sur Quantis-Stock ?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Rendez-vous sur https://stock.quantisbf.com/ et remplissez le formulaire de demande d'ouverture ou contactez l'équipe commerciale par WhatsApp au +226 65 18 92 61 ou par email à contact@quantisbf.com."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    #quantis-seo-shell {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #091442 0%, #1E2F97 55%, #142474 100%);
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 20px;
+      box-sizing: border-box;
+      text-align: center;
+    }
+    #quantis-seo-shell .q-card {
+      max-width: 780px;
+      width: 100%;
+    }
+    #quantis-seo-shell .q-logo {
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid #D4AF37;
+      padding: 4px;
+      margin: 0 auto 14px;
+      display: block;
+      object-fit: contain;
+    }
+    #quantis-seo-shell h1 {
+      font-size: clamp(24px, 4vw, 38px);
+      line-height: 1.2;
+      margin: 0 0 12px;
+      font-weight: 800;
+    }
+    #quantis-seo-shell p.q-lead {
+      font-size: 15.5px;
+      line-height: 1.6;
+      color: rgba(255, 255, 255, 0.88);
+      margin: 0 auto 22px;
+      max-width: 640px;
+    }
+    #quantis-seo-shell .q-loader {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(212, 175, 55, 0.16);
+      border: 1px solid rgba(212, 175, 55, 0.55);
+      color: #F4DA80;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 700;
+      margin-bottom: 24px;
+    }
+    #quantis-seo-shell .q-spin {
+      width: 15px;
+      height: 15px;
+      border: 2px solid rgba(244, 218, 128, 0.35);
+      border-top-color: #D4AF37;
+      border-radius: 50%;
+      animation: qspin 0.8s linear infinite;
+    }
+    @keyframes qspin { to { transform: rotate(360deg); } }
+    #quantis-seo-shell .q-links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    #quantis-seo-shell .q-links a {
+      color: #F4DA80;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    #quantis-seo-shell .q-seo-details {
+      margin-top: 28px;
+      padding-top: 20px;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      text-align: left;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.78);
+      line-height: 1.55;
+    }
+    #quantis-seo-shell .q-seo-details h2 {
+      font-size: 15px;
+      color: #F4DA80;
+      margin: 14px 0 6px;
+    }
+    #quantis-seo-shell .q-seo-details ul {
+      margin: 4px 0 10px;
+      padding-left: 18px;
+    }
+  </style>
+
   <script>
     // 1. Capture de l'événement natif d'installation PWA (Android Chrome, Edge, Samsung, PC)
     window._quantisDeferredPrompt = null;
@@ -119,7 +353,44 @@
     }
   </script>
 </head>
-<body>
-  <script src="flutter_bootstrap.js?v=1.4.5" async></script>
+<body style="margin:0;background:#091442;">
+  <!-- Coque HTML sémantique instantanée (améliore LCP + indexation Google, remplacée automatiquement au 1er rendu Flutter) -->
+  <main id="quantis-seo-shell">
+    <div class="q-card">
+      <img class="q-logo" src="icons/Icon-192.png" alt="Logo Quantis-Stock" width="74" height="74">
+      <h1>Quantis-Stock — Logiciel de Gestion de Stock, Caisse POS &amp; Facturation</h1>
+      <p class="q-lead">
+        Pilotez votre stock, vos ventes, vos factures PDF WhatsApp et vos crédits clients sans aucune perte.
+        Solution complète pour commerces, alimentations, quincailleries, pharmacies, grossistes et PME au Burkina Faso et en Afrique de l'Ouest.
+      </p>
+      <div class="q-loader" aria-live="polite">
+        <span class="q-spin" aria-hidden="true"></span>
+        <span>Chargement de Quantis-Stock…</span>
+      </div>
+      <nav class="q-links" aria-label="Ressources Quantis-Stock">
+        <a href="/logiciel-gestion-stock-burkina-faso.html">Présentation complète</a>
+        <a href="/guide-tarifs-quantis-stock.html">Tarifs &amp; FAQ (FCFA)</a>
+        <a href="https://wa.me/22665189261" rel="noopener">WhatsApp : +226 65 18 92 61</a>
+        <a href="mailto:contact@quantisbf.com">contact@quantisbf.com</a>
+      </nav>
+      <section class="q-seo-details">
+        <h2>Pourquoi choisir Quantis-Stock pour votre commerce ?</h2>
+        <ul>
+          <li><strong>Caisse POS tactile &amp; Tickets 80mm</strong> : Espèces, Orange Money, Wave, Moov Money, Carte bancaire et Vente à crédit.</li>
+          <li><strong>Suivi strict des crédits &amp; créances clients</strong> : identification obligatoire du débiteur, règlements partiels et relance WhatsApp en 1 clic.</li>
+          <li><strong>Facturation PDF professionnelle</strong> : Devis, Bons de commande, Bons de livraison et Factures partageables sur WhatsApp.</li>
+          <li><strong>Multi-dépôts, inventaires &amp; alertes stock</strong> : zéro rupture, suivi des marges et exports comptables Excel/CSV.</li>
+          <li><strong>Sécurité multi-utilisateurs</strong> : permissions par rôle et accès rapide par Code PIN à 4 chiffres sur Web, Android et PC.</li>
+        </ul>
+        <h2>Tarifs transparents en FCFA</h2>
+        <p>
+          <strong>Abonnement Annuel :</strong> tarif de base 120 000 FCFA/an, offert à <strong>100 000 FCFA la 1re année</strong> (-20 000 FCFA pour nos nouveaux clients).
+          <strong>Abonnement Mensuel flexible :</strong> <strong>10 100 FCFA/mois</strong> sans engagement via Orange Money (ne bénéficie pas de la remise de -20 000 FCFA réservée à l'annuel).
+        </p>
+      </section>
+    </div>
+  </main>
+
+  <script src="flutter_bootstrap.js?v=1.4.6" async></script>
 </body>
 </html>

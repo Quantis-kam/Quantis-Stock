@@ -715,7 +715,7 @@ class _MainShellState extends State<MainShell> {
           const SizedBox(height: 20),
           Center(
             child: Text(
-              'Quantis Stock • Version 1.4.5',
+              'Quantis Stock • Version 1.4.6',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
