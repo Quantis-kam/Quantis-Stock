@@ -335,6 +335,29 @@ class _StockScreenState extends State<StockScreen> with SingleTickerProviderStat
 
   // =================== TAB 1: STOCK PAR DEPOT ===================
 
+  Map<int, double> _buildCurrentStockMap() {
+    final map = <int, double>{};
+    for (final item in _stockItems) {
+      map[item.produitId] = (map[item.produitId] ?? 0) + item.quantite;
+    }
+    return map;
+  }
+
+  Future<void> _openMouvementRapideDialog() async {
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (_) => MouvementRapideDialog(
+        depots: _depots,
+        initialDepotId: _selectedDepotId,
+        initialProduits: _filterProduits,
+        stockByProduitId: _buildCurrentStockMap(),
+      ),
+    );
+    if (res == true) {
+      _loadStock();
+    }
+  }
+
   Widget _buildStockTab() {
     if (_depots.isEmpty) {
       return const Center(child: Text('Aucun dépôt configuré.'));
@@ -396,18 +419,7 @@ class _StockScreenState extends State<StockScreen> with SingleTickerProviderStat
                           if (PermissionHelper.hasAnyPermission(['ENTREE_STOCK', 'SORTIE_STOCK', 'TRANSFERT_STOCK']))
                             Expanded(
                               child: ElevatedButton.icon(
-                                onPressed: () async {
-                                  final res = await showDialog<bool>(
-                                    context: context,
-                                    builder: (_) => MouvementRapideDialog(
-                                      depots: _depots,
-                                      initialDepotId: _selectedDepotId,
-                                    ),
-                                  );
-                                  if (res == true) {
-                                    _loadStock();
-                                  }
-                                },
+                                onPressed: _openMouvementRapideDialog,
                                 icon: const Icon(Icons.swap_horiz, size: 16),
                                 label: const Text('Mouvement', overflow: TextOverflow.ellipsis),
                                 style: ElevatedButton.styleFrom(
@@ -508,18 +520,7 @@ class _StockScreenState extends State<StockScreen> with SingleTickerProviderStat
                     if (!_isInventoryMode) ...[
                       if (PermissionHelper.hasAnyPermission(['ENTREE_STOCK', 'SORTIE_STOCK', 'TRANSFERT_STOCK']))
                       ElevatedButton.icon(
-                        onPressed: () async {
-                          final res = await showDialog<bool>(
-                            context: context,
-                            builder: (_) => MouvementRapideDialog(
-                              depots: _depots,
-                              initialDepotId: _selectedDepotId,
-                            ),
-                          );
-                          if (res == true) {
-                            _loadStock();
-                          }
-                        },
+                        onPressed: _openMouvementRapideDialog,
                         icon: const Icon(Icons.swap_horiz, size: 18),
                         label: const Text('Mouvement Rapide'),
                         style: ElevatedButton.styleFrom(
