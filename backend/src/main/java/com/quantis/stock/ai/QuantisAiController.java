@@ -81,29 +81,29 @@ public class QuantisAiController {
             try {
                 emitter.send(SseEmitter.event()
                         .name("step")
-                        .data(Map.of("step", "thinking", "label", "Quantis analyse votre demande...", "icon", "🧠")));
+                        .data(Map.of("step", "thinking", "label", "Quantis analyse votre demande...", "icon", "")));
 
                 String msg = request.getMessage().toLowerCase();
                 if (msg.contains("crédit") || msg.contains("credit") || msg.contains("doit") || msg.contains("débiteur")) {
                     emitter.send(SseEmitter.event()
                             .name("step")
-                            .data(Map.of("step", "tool_call", "label", "Vérification des créances et comptes...", "icon", "💳")));
+                            .data(Map.of("step", "tool_call", "label", "Vérification des créances et comptes...", "icon", "")));
                 } else if (msg.contains("dépense") || msg.contains("depense") || msg.contains("caisse") || msg.contains("carburant")) {
                     emitter.send(SseEmitter.event()
                             .name("step")
-                            .data(Map.of("step", "tool_call", "label", "Mise à jour du Journal de Caisse...", "icon", "💵")));
+                            .data(Map.of("step", "tool_call", "label", "Mise à jour du Journal de Caisse...", "icon", "")));
                 } else if (msg.contains("vendu") || msg.contains("vente") || msg.contains("a pris")) {
                     emitter.send(SseEmitter.event()
                             .name("step")
-                            .data(Map.of("step", "tool_call", "label", "Enregistrement vente, facture & stock...", "icon", "🧾")));
+                            .data(Map.of("step", "tool_call", "label", "Enregistrement vente, facture & stock...", "icon", "")));
                 } else if (msg.contains("stock") || msg.contains("rupture") || msg.contains("ajoute")) {
                     emitter.send(SseEmitter.event()
                             .name("step")
-                            .data(Map.of("step", "tool_call", "label", "Synchronisation de votre stock...", "icon", "📦")));
+                            .data(Map.of("step", "tool_call", "label", "Synchronisation de votre stock...", "icon", "")));
                 } else {
                     emitter.send(SseEmitter.event()
                             .name("step")
-                            .data(Map.of("step", "tool_call", "label", "Consultation en direct de vos données...", "icon", "📊")));
+                            .data(Map.of("step", "tool_call", "label", "Consultation en direct de vos données...", "icon", "")));
                 }
 
                 ChatResponse response = aiService.chat(request, userEmail);
@@ -115,7 +115,7 @@ public class QuantisAiController {
                         .data(Map.of(
                                 "step", "tool_result",
                                 "label", awaitingReply ? "Question posée pour finaliser..." : "Action terminée avec succès",
-                                "icon", awaitingReply ? "💬" : "✅"
+                                "icon", ""
                         )));
                 emitter.send(SseEmitter.event()
                         .name("complete")
@@ -146,12 +146,12 @@ public class QuantisAiController {
     @GetMapping("/suggestions")
     public ResponseEntity<List<String>> getSuggestions() {
         return ResponseEntity.ok(List.of(
-            "💳 Qui me doit combien ?",
-            "🏭 Je dois combien à qui ?",
-            "📊 Combien j'ai gagné aujourd'hui ?",
-            "💸 Dépense 5 000 carburant",
-            "⚠️ Produits en rupture de stock",
-            "💰 Valeur de mon patrimoine net"
+            "Qui me doit combien ?",
+            "Je dois combien à qui ?",
+            "Combien j'ai gagné aujourd'hui ?",
+            "Dépense 5 000 carburant",
+            "Produits en rupture de stock",
+            "Valeur de mon patrimoine net"
         ));
     }
 

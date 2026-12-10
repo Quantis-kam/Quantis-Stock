@@ -43,7 +43,8 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
   String? _voiceErrorHint;
   bool _awaitingReply = false;
   bool _conversationActive = true;
-  bool _minimized = false;
+  // Forme réduite par défaut : plus élégante, discrète et facile à manier (clic pour passer en grande forme).
+  bool _minimized = true;
   List<String> _dynamicReplies = [];
   Timer? _autoListenTimer;
 
@@ -177,12 +178,20 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
     });
   }
 
+  bool _isStatusHint(String text) {
+    final lower = text.trim().toLowerCase();
+    return lower.startsWith('parlez') ||
+        lower.startsWith('je vous entends') ||
+        lower.startsWith('transcription') ||
+        lower.startsWith('envoi');
+  }
+
   void _toggleMic() {
     _autoListenTimer?.cancel();
     if (_state == VoiceState.listening) {
       final textToSend = _currentTranscript.trim();
       _voiceService.stopListening();
-      if (textToSend.isNotEmpty && !textToSend.startsWith('🎙️')) {
+      if (textToSend.isNotEmpty && !_isStatusHint(textToSend)) {
         _submitCommand(textToSend);
       } else if (textToSend.isEmpty) {
         // L'utilisateur a volontairement coupé le micro : mettre en pause la conversation continue
@@ -208,9 +217,8 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
     _autoListenTimer?.cancel();
     setState(() {
       _currentTranscript = '';
-      _activeStepLabel = 'Écoute et analyse Gemini Audio…';
+      _activeStepLabel = 'Transcription en cours…';
       _voiceErrorHint = null;
-      _minimized = false;
     });
 
     _voiceService.setProcessing();
@@ -235,7 +243,6 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
       _currentTranscript = trimmed;
       _activeStepLabel = 'Analyse en cours…';
       _voiceErrorHint = null;
-      _minimized = false;
     });
 
     _voiceService.stopListening();
@@ -309,9 +316,15 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
     }
   }
 
-  /// Nettoie le markdown/tableaux pour une lecture visuelle pro et élégante dans le dock.
+  static final RegExp _emojiStripRegex = RegExp(
+    r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{23F0}-\u{23FF}\u{200D}]',
+    unicode: true,
+  );
+
+  /// Nettoie le markdown, les tableaux et tout emoji pour une lecture visuelle sobre et professionnelle.
   String _formatCleanDisplayText(String raw) {
-    final lines = raw.split('\n');
+    final noEmoji = raw.replaceAll(_emojiStripRegex, '');
+    final lines = noEmoji.split('\n');
     final out = <String>[];
     for (final line in lines) {
       final t = line.trim();
@@ -338,7 +351,9 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
               .replaceAll(RegExp(r'^#{1,4}\s*'), '')
               .replaceAll('**', '')
               .replaceAll('*', '')
-              .replaceAll('`', ''),
+              .replaceAll('`', '')
+              .replaceAll(RegExp(r' {2,}'), ' ')
+              .trim(),
         );
       }
     }
@@ -361,9 +376,13 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
 
     if (_minimized) {
       return Positioned(
-        right: isWide ? 24 : 14,
+        right: isWide ? 24 : 12,
+        left: isWide ? null : 12,
         bottom: isWide ? 24 : 76,
-        child: _buildMinimizedPill(effectiveState),
+        child: Align(
+          alignment: isWide ? Alignment.bottomRight : Alignment.bottomCenter,
+          child: _buildMinimizedPill(effectiveState, isProcessing, isWide ? 370 : mq.size.width - 24),
+        ),
       );
     }
 
@@ -966,23 +985,56 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
     );
   }
 
-  Widget _buildMinimizedPill(VoiceState state) {
-    final statusInfo = _statusInfo(state);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => setState(() => _minimized = false),
-        borderRadius: BorderRadius.circular(30),
+  Widget _buildMinimizedPill(VoiceState state, bool isProcessing, double maxWidth) {
+    final isListening = state == VoiceState.listening;
+    final isSpeaking = state == VoiceState.speaking;
+
+    String primaryLabel;
+    String? subLabel;
+
+    if (isProcessing) {
+      primaryLabel = _activeStepLabel ?? 'Transcription en cours…';
+    } else if (_voiceErrorHint != null && !isListening) {
+      primaryLabel = 'Micro bloqué — touchez pour voir';
+    } else if (isListening) {
+      primaryLabel = (_currentTranscript.isNotEmpty && !_isStatusHint(_currentTranscript))
+          ? _currentTranscript
+          : (_currentTranscript.isNotEmpty ? _currentTranscript : 'À l\'écoute…');
+    } else if (isSpeaking) {
+      primaryLabel = 'Quantis répond…';
+      if (_lastAssistantText.isNotEmpty) {
+        subLabel = _firstSentence(_lastAssistantText);
+      }
+    } else {
+      primaryLabel = _conversationActive ? 'Quantis Vocal • Prêt' : 'Quantis Vocal • En veille';
+      if (_redirectedModuleLabel != null) {
+        subLabel = 'Affiché dans $_redirectedModuleLabel';
+      } else if (_lastAssistantText.isNotEmpty) {
+        subLabel = _firstSentence(_lastAssistantText);
+      }
+    }
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Material(
+        color: Colors.transparent,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
           decoration: BoxDecoration(
             color: const Color(0xFF091442),
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: QuantisColors.luxuryGold, width: 1.4),
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(
+              color: isListening
+                  ? QuantisColors.luxuryGold
+                  : isSpeaking
+                      ? const Color(0xFF34D399)
+                      : QuantisColors.luxuryGold.withValues(alpha: 0.7),
+              width: 1.4,
+            ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF091442).withValues(alpha: 0.3),
-                blurRadius: 16,
+                color: const Color(0xFF091442).withValues(alpha: 0.34),
+                blurRadius: 18,
                 offset: const Offset(0, 6),
               ),
             ],
@@ -990,23 +1042,130 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _ExecutiveWaveBars(
-                animation: _waveController,
-                audioLevel: _audioLevel,
-                color: QuantisColors.luxuryGold,
-                isListening: state == VoiceState.listening,
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'Quantis • ${statusInfo.$1}',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
+              // Zone cliquable gauche+centre : agrandir vers la grande forme
+              Flexible(
+                child: InkWell(
+                  onTap: () => setState(() => _minimized = false),
+                  borderRadius: BorderRadius.circular(24),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isProcessing)
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: QuantisColors.luxuryGold,
+                            ),
+                          )
+                        else if (isListening || isSpeaking)
+                          _ExecutiveWaveBars(
+                            animation: _waveController,
+                            audioLevel: _audioLevel,
+                            color: isSpeaking ? const Color(0xFF34D399) : QuantisColors.luxuryGold,
+                            isListening: isListening,
+                          )
+                        else
+                          Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: QuantisColors.royalBlue,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: QuantisColors.luxuryGold, width: 1),
+                            ),
+                            child: const Center(
+                              child: Text(
+                                'Q',
+                                style: TextStyle(
+                                  color: QuantisColors.luxuryGold,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                  fontFamily: 'SpaceGrotesk',
+                                ),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                primaryLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (subLabel != null && subLabel.isNotEmpty)
+                                Text(
+                                  subLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.72),
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.keyboard_arrow_up_rounded, color: QuantisColors.luxuryGold, size: 19),
+              // Bouton micro/stop direct dans la bulle réduite
+              InkWell(
+                onTap: isProcessing ? null : _toggleMic,
+                customBorder: const CircleBorder(),
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isListening ? const Color(0xFFDC2626) : QuantisColors.royalBlue,
+                    border: Border.all(
+                      color: isListening ? Colors.white.withValues(alpha: 0.5) : QuantisColors.luxuryGold,
+                      width: 1.2,
+                    ),
+                  ),
+                  child: Icon(
+                    isListening ? Icons.stop_rounded : Icons.mic_rounded,
+                    color: Colors.white,
+                    size: 16,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 2),
+              // Bouton agrandir
+              InkWell(
+                onTap: () => setState(() => _minimized = false),
+                customBorder: const CircleBorder(),
+                child: const Padding(
+                  padding: EdgeInsets.all(5),
+                  child: Icon(Icons.keyboard_arrow_up_rounded, color: QuantisColors.luxuryGold, size: 19),
+                ),
+              ),
+              // Bouton fermer
+              InkWell(
+                onTap: () => QuantisCopilotBridge.instance.closeVoice(),
+                customBorder: const CircleBorder(),
+                child: Padding(
+                  padding: const EdgeInsets.all(5),
+                  child: Icon(Icons.close_rounded, color: Colors.white.withValues(alpha: 0.7), size: 16),
+                ),
+              ),
             ],
           ),
         ),

@@ -30,7 +30,7 @@ class ActionStep {
   const ActionStep({
     required this.id,
     required this.label,
-    this.icon = '⚙️',
+    this.icon = '',
     this.status = ActionStatus.running,
     this.result,
     required this.timestamp,
@@ -158,7 +158,7 @@ class QuantisVoiceService {
 
         VoiceBridge.setupCallbacks(
           onWakeUp: () {
-            debugPrint('[QuantisVoice] 👏👏 WAKE UP !');
+            debugPrint('[QuantisVoice] WAKE UP !');
             _wakeUpController.add(null);
             startListening();
           },
@@ -460,7 +460,7 @@ class QuantisVoiceService {
   // ═══════════════════════════════════════════
 
   /// Ajoute une étape d'action visible dans le HUD
-  void addAction(String id, String label, {String icon = '⚙️'}) {
+  void addAction(String id, String label, {String icon = ''}) {
     _currentActions.add(ActionStep(
       id: id,
       label: label,

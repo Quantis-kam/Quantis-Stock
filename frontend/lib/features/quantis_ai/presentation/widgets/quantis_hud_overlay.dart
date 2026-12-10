@@ -165,7 +165,7 @@ class _QuantisHudOverlayState extends ConsumerState<QuantisHudOverlay>
 
     // Ajouter les étapes d'action visibles
     _voiceService.clearActions();
-    _voiceService.addAction('analyze', 'Analyse de votre demande...', icon: '🧠');
+    _voiceService.addAction('analyze', 'Analyse de votre demande...', icon: '');
 
     final response = await ref.read(quantisAiProvider.notifier).sendMessage(
       trimmed,
@@ -181,7 +181,7 @@ class _QuantisHudOverlayState extends ConsumerState<QuantisHudOverlay>
           _voiceService.addAction(
             stepId,
             event.label ?? 'Traitement en cours...',
-            icon: event.icon ?? '⚙️',
+            icon: event.icon ?? '',
           );
         } else if (event.type == ChatStreamEventType.complete) {
           for (final a in _voiceService.currentActions) {
@@ -206,7 +206,7 @@ class _QuantisHudOverlayState extends ConsumerState<QuantisHudOverlay>
       });
 
       // Ajouter l'étape de réponse
-      _voiceService.addAction('respond', 'Réponse vocale...', icon: '🔊');
+      _voiceService.addAction('respond', 'Réponse vocale...', icon: '');
       _voiceService.speak(response.text);
 
       // Marquer comme terminé quand la voix finit
@@ -538,7 +538,7 @@ class _QuantisHudOverlayState extends ConsumerState<QuantisHudOverlay>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('🗣️ ', style: TextStyle(fontSize: 14, color: Colors.white.withValues(alpha: 0.7))),
+          Text('', style: TextStyle(fontSize: 14, color: Colors.white.withValues(alpha: 0.7))),
           Expanded(
             child: Text(
               '« $text »',

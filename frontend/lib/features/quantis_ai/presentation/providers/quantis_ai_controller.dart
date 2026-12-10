@@ -49,16 +49,16 @@ class QuantisAiNotifier extends StateNotifier<QuantisAiState> {
     // Initial greeting
     final welcomeMessage = ChatUiMessage(
       id: _uuid.v4(),
-      text: 'Bonjour ! Je suis **Quantis**, votre Secrétaire Vocal IA connecté en direct à vos registres. 🎙️✨\n\n'
-          'Parlez-moi ou tapez une commande simple : vente comptant ou à crédit, encaissement client, dépense de caisse, dettes fournisseurs ou bilan du jour — j\'enregistre tout directement dans vos vrais écrans !',
+      text: 'Bonjour ! Je suis **Quantis**, votre Secrétaire Vocal IA connecté en direct à vos registres.\n\n'
+          'Parlez-moi ou tapez une commande simple : vente comptant ou à crédit, encaissement client, dépense de caisse, dettes fournisseurs ou bilan du jour — j\'enregistre tout directement dans vos vrais écrans.',
       sender: MessageSender.assistant,
       timestamp: DateTime.now(),
       suggestions: const [
-        '💳 Qui me doit combien ?',
-        '🏭 Je dois combien à qui ?',
-        '📊 Combien j\'ai gagné aujourd\'hui ?',
-        '💸 Dépense 5 000 carburant',
-        '⚠️ Y a-t-il des ruptures de stock ?',
+        'Qui me doit combien ?',
+        'Je dois combien à qui ?',
+        'Combien j\'ai gagné aujourd\'hui ?',
+        'Dépense 5 000 carburant',
+        'Y a-t-il des ruptures de stock ?',
       ],
     );
 
@@ -174,7 +174,7 @@ class QuantisAiNotifier extends StateNotifier<QuantisAiState> {
     } catch (e) {
       final errorMsg = ChatUiMessage(
         id: _uuid.v4(),
-        text: 'Désolé, une erreur de communication est survenue. Veuillez vérifier votre connexion. 🔌',
+        text: 'Désolé, une erreur de communication est survenue. Veuillez vérifier votre connexion.',
         sender: MessageSender.assistant,
         timestamp: DateTime.now(),
         isError: true,

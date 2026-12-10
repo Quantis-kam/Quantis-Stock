@@ -392,7 +392,7 @@ class _QuantisChatViewState extends ConsumerState<QuantisChatView> {
             ),
             const SizedBox(height: 16),
             const Text(
-              'Bonjour, je suis Quantis 🎙️✨',
+              'Bonjour, je suis Quantis',
               style: TextStyle(
                 fontFamily: 'SpaceGrotesk',
                 fontSize: 19,

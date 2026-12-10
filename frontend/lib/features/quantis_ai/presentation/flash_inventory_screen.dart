@@ -229,7 +229,7 @@ class _FlashInventoryScreenState extends State<FlashInventoryScreen> {
                                             ),
                                             const SizedBox(height: 4),
                                             Text(
-                                              'Stock système : ${item.theorique.toStringAsFixed(0)}  •  ${hasDiff ? "Écart ${diff > 0 ? "+" : ""}${diff.toStringAsFixed(0)} (${_numFmt.format(impact.round())} FCFA)" : "Conforme ✓"}',
+                                              'Stock système : ${item.theorique.toStringAsFixed(0)}  •  ${hasDiff ? "Écart ${diff > 0 ? "+" : ""}${diff.toStringAsFixed(0)} (${_numFmt.format(impact.round())} FCFA)" : "Conforme"}',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: hasDiff ? FontWeight.bold : FontWeight.w500,
@@ -300,7 +300,7 @@ class _FlashInventoryScreenState extends State<FlashInventoryScreen> {
                                     border: Border.all(color: QuantisColors.error),
                                   ),
                                   child: Text(
-                                    '⚠️ $nbMismatches écart(s) détecté(s) — Impact estimé : ${_numFmt.format(totalDiffFcfa.round())} FCFA',
+                                    '$nbMismatches écart(s) détecté(s) — Impact estimé : ${_numFmt.format(totalDiffFcfa.round())} FCFA',
                                     style: const TextStyle(color: QuantisColors.error, fontWeight: FontWeight.bold, fontSize: 13),
                                   ),
                                 ),
@@ -353,8 +353,8 @@ class _FlashInventoryScreenState extends State<FlashInventoryScreen> {
         children: [
           Text(
             nbEcarts > 0
-                ? '🚨 Inventaire validé : $nbEcarts écart(s) (${_numFmt.format(impact.round())} FCFA)'
-                : '✅ Inventaire validé : Stock 100 % conforme ce soir !',
+                ? 'Inventaire validé : $nbEcarts écart(s) (${_numFmt.format(impact.round())} FCFA)'
+                : 'Inventaire validé : Stock 100 % conforme ce soir !',
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 15,

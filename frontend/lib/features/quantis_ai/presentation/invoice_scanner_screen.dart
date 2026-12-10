@@ -201,7 +201,7 @@ class _InvoiceScannerScreenState extends State<InvoiceScannerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        '📸 Fini de saisir 30 articles à la main',
+                        'Fini de saisir 30 articles à la main',
                         style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 6),
@@ -341,7 +341,7 @@ class _InvoiceScannerScreenState extends State<InvoiceScannerScreen> {
                                           decoration: InputDecoration(
                                             labelText: 'Désignation produit',
                                             suffix: line.matched
-                                                ? const Text('✓ Catalogue', style: TextStyle(color: QuantisColors.success, fontSize: 11, fontWeight: FontWeight.bold))
+                                                ? const Text('Catalogue', style: TextStyle(color: QuantisColors.success, fontSize: 11, fontWeight: FontWeight.bold))
                                                 : null,
                                             isDense: true,
                                             border: const OutlineInputBorder(),
@@ -456,7 +456,7 @@ class _InvoiceScannerScreenState extends State<InvoiceScannerScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '✅ $nb article(s) ajouté(s) au stock (${res['depotNom']}) !',
+            '$nb article(s) ajouté(s) au stock (${res['depotNom']}) !',
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: QuantisColors.success),
           ),
           const SizedBox(height: 6),

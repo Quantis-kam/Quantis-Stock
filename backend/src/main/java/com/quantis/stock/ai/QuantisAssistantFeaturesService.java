@@ -206,20 +206,20 @@ public class QuantisAssistantFeaturesService {
         String entNom = ent != null && ent.getNom() != null ? ent.getNom() : "Ma Boutique";
         String dateFr = today.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         StringBuilder wa = new StringBuilder();
-        wa.append("📊 *BILAN DU JOUR — ").append(entNom).append("* (").append(dateFr).append(")\n\n");
-        wa.append("💰 *Ventes du jour :* ").append(fmtFcfa(ventesJour)).append(" FCFA (").append(nbVentesJour).append(" vente(s))\n");
-        wa.append("📈 *Bénéfice net estimé :* ").append(beneficeNetEstime.compareTo(BigDecimal.ZERO) >= 0 ? "+" : "")
+        wa.append("*BILAN DU JOUR — ").append(entNom).append("* (").append(dateFr).append(")\n\n");
+        wa.append("*Ventes du jour :* ").append(fmtFcfa(ventesJour)).append(" FCFA (").append(nbVentesJour).append(" vente(s))\n");
+        wa.append("*Bénéfice net estimé :* ").append(beneficeNetEstime.compareTo(BigDecimal.ZERO) >= 0 ? "+" : "")
           .append(fmtFcfa(beneficeNetEstime)).append(" FCFA\n");
-        wa.append("💵 *Encaissements caisse :* ").append(fmtFcfa(entreesCaisseJour)).append(" FCFA\n");
-        wa.append("📉 *Dépenses du jour :* ").append(fmtFcfa(depensesJour)).append(" FCFA\n\n");
-        wa.append("💳 *Crédits clients à recouvrer :* ").append(fmtFcfa(creancesClients))
+        wa.append("*Encaissements caisse :* ").append(fmtFcfa(entreesCaisseJour)).append(" FCFA\n");
+        wa.append("*Dépenses du jour :* ").append(fmtFcfa(depensesJour)).append(" FCFA\n\n");
+        wa.append("*Crédits clients à recouvrer :* ").append(fmtFcfa(creancesClients))
           .append(" FCFA (").append(debiteurs.size()).append(" client(s))\n");
-        wa.append("🏭 *Dettes fournisseurs :* ").append(fmtFcfa(dettesFournisseurs))
+        wa.append("*Dettes fournisseurs :* ").append(fmtFcfa(dettesFournisseurs))
           .append(" FCFA (").append(crediteurs.size()).append(" fournisseur(s))\n");
-        wa.append("📦 *Stock :* ").append(rupturesStock.size()).append(" rupture(s), ")
+        wa.append("*Stock :* ").append(rupturesStock.size()).append(" rupture(s), ")
           .append(alertesStock.size()).append(" alerte(s) seuil bas\n");
         if (!alertesSensibles.isEmpty()) {
-            wa.append("\n🚨 *Alertes Anti-Coupage (").append(alertesSensibles.size()).append(") :*\n");
+            wa.append("\n*Alertes Anti-Coupage (").append(alertesSensibles.size()).append(") :*\n");
             for (int i = 0; i < Math.min(3, alertesSensibles.size()); i++) {
                 Map<String, Object> al = alertesSensibles.get(i);
                 wa.append("• [").append(al.get("heure")).append("] ").append(al.get("utilisateur"))
@@ -389,13 +389,13 @@ public class QuantisAssistantFeaturesService {
         String entNom = ent != null && ent.getNom() != null ? ent.getNom() : "Ma Boutique";
         StringBuilder wa = new StringBuilder();
         if (ecarts.isEmpty()) {
-            wa.append("✅ *INVENTAIRE ÉCLAIR — ").append(entNom).append("*\n")
+            wa.append("*INVENTAIRE ÉCLAIR — ").append(entNom).append("*\n")
               .append("Contrôle rapide (").append(depot.getNom()).append(") : ")
               .append(nbConformes).append(" article(s) 100 % conformes ce soir !");
             auditService.logAction("FLASH_INVENTORY", "Stock", depot.getId(),
                     "Inventaire éclair conforme (" + nbConformes + " articles vérifiés)");
         } else {
-            wa.append("🚨 *ALERTE INVENTAIRE ÉCLAIR — ").append(entNom).append("*\n")
+            wa.append("*ALERTE INVENTAIRE ÉCLAIR — ").append(entNom).append("*\n")
               .append("Dépôt : ").append(depot.getNom()).append("\n")
               .append("Écarts détectés : *").append(ecarts.size()).append(" article(s)*\n")
               .append("Impact financier : *").append(fmtFcfa(impactFinancierTotal)).append(" FCFA*\n\n");

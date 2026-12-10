@@ -55,7 +55,7 @@ class QuantisAiService {
       return QuantisResponse.fromJson(response.data);
     } on DioException {
       return QuantisResponse(
-        message: 'Impossible de contacter Quantis. Vérifiez votre connexion. 🔌',
+        message: 'Impossible de contacter Quantis. Vérifiez votre connexion.',
         conversationId: conversationId ?? '',
         type: 'ERROR',
         suggestions: [],
@@ -81,7 +81,7 @@ class QuantisAiService {
       return QuantisResponse.fromJson(response.data);
     } on DioException {
       return QuantisResponse(
-        message: 'Impossible d\'envoyer l\'audio à Quantis. Vérifiez votre connexion. 🔌',
+        message: 'Impossible d\'envoyer l\'audio à Quantis. Vérifiez votre connexion.',
         conversationId: conversationId ?? '',
         type: 'ERROR',
         suggestions: [],
@@ -98,7 +98,7 @@ class QuantisAiService {
       yield const ChatStreamEvent.step(
         step: 'thinking',
         label: 'Quantis analyse et exécute votre demande…',
-        icon: '🧠',
+        icon: '',
       );
       final res = await chat(message, conversationId: conversationId);
       yield ChatStreamEvent.complete(res);
@@ -181,7 +181,7 @@ class QuantisAiService {
       yield const ChatStreamEvent.step(
         step: 'processing',
         label: 'Exécution en cours…',
-        icon: '⚙️',
+        icon: '',
       );
       final fallbackRes = await chat(message, conversationId: conversationId);
       yield ChatStreamEvent.complete(fallbackRes);
@@ -195,9 +195,9 @@ class QuantisAiService {
       return List<String>.from(response.data);
     } catch (_) {
       return [
-        '📊 Comment va mon stock ?',
-        '⚠️ Y a-t-il des ruptures ?',
-        '💰 Chiffre d\'affaires du mois ?',
+        'Comment va mon stock ?',
+        'Y a-t-il des ruptures ?',
+        'Chiffre d\'affaires du mois ?',
       ];
     }
   }

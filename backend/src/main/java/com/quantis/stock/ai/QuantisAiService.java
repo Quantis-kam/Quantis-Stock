@@ -87,28 +87,28 @@ public class QuantisAiService {
             return switch (type) {
                 case CREATE_SALE -> {
                     String p = productName != null ? productName : "Produit ?";
-                    String q = quantity != null ? quantity.stripTrailingZeros().toPlainString() + " × " : "";
+                    String q = quantity != null ? quantity.stripTrailingZeros().toPlainString() + " x " : "";
                     String pay = paymentMethod != null ? prettyPay(paymentMethod) : "Paiement ?";
                     String cl = (clientName != null && !clientName.isBlank()) ? " • " + clientName : "";
-                    yield "🛒 Vente : " + q + p + " • " + pay + cl;
+                    yield "Vente : " + q + p + " • " + pay + cl;
                 }
                 case COLLECT_CREDIT -> {
                     String cl = clientName != null ? clientName : "Client ?";
                     String mt = amount != null ? QuantisAssistantFeaturesService.fmtFcfa(amount) + " F" : "Montant ?";
-                    yield "💳 Encaissement crédit : " + cl + " • " + mt;
+                    yield "Encaissement crédit : " + cl + " • " + mt;
                 }
                 case RECORD_EXPENSE -> {
                     String mt = amount != null ? QuantisAssistantFeaturesService.fmtFcfa(amount) + " F" : "Montant ?";
                     String lb = (label != null && !label.isBlank()) ? label : "Motif ?";
-                    yield "💸 Dépense : " + mt + " • " + lb;
+                    yield "Dépense : " + mt + " • " + lb;
                 }
-                case STOCK_ENTRY -> "📦 Entrée stock : " + (productName != null ? productName : "Produit ?")
+                case STOCK_ENTRY -> "Entrée stock : " + (productName != null ? productName : "Produit ?")
                         + " • " + (quantity != null ? "+" + quantity.stripTrailingZeros().toPlainString() : "Qté ?");
-                case STOCK_EXIT -> "📉 Sortie stock : " + (productName != null ? productName : "Produit ?")
+                case STOCK_EXIT -> "Sortie stock : " + (productName != null ? productName : "Produit ?")
                         + " • " + (quantity != null ? "-" + quantity.stripTrailingZeros().toPlainString() : "Qté ?");
-                case STOCK_ADJUSTMENT -> "⚖️ Inventaire : " + (productName != null ? productName : "Produit ?")
+                case STOCK_ADJUSTMENT -> "Inventaire : " + (productName != null ? productName : "Produit ?")
                         + " • " + (quantity != null ? quantity.stripTrailingZeros().toPlainString() : "Qté ?");
-                case CREATE_PRODUCT -> "🏷️ Nouvel article : " + (productName != null ? productName : "Nom ?")
+                case CREATE_PRODUCT -> "Nouvel article : " + (productName != null ? productName : "Nom ?")
                         + " • " + (salePrice != null ? QuantisAssistantFeaturesService.fmtFcfa(salePrice) + " F" : "Prix ?");
             };
         }
@@ -383,8 +383,8 @@ public class QuantisAiService {
 
         // 9. AUTRES CONSULTATIONS DIRECTES
         if (norm.contains("bonjour") || norm.contains("salut") || norm.contains("bonsoir") || norm.contains("hello")) {
-            return "Bonjour ! Je suis **Quantis**, votre secrétaire vocal de boutique. 🎙️✨\n\n"
-                 + "Dites-moi simplement ce que vous voulez faire — par exemple **« Fais une vente »**, **« Enregistre une dépense »**, **« Qui me doit combien ? »** ou **« Bilan du jour »** — et je vous guiderai pas à pas !";
+            return "Bonjour ! Je suis **Quantis**, votre secrétaire vocal de boutique.\n\n"
+                 + "Dites-moi simplement ce que vous voulez faire — par exemple **« Fais une vente »**, **« Enregistre une dépense »**, **« Qui me doit combien ? »** ou **« Bilan du jour »** — et je vous guiderai pas à pas.";
         }
         if (norm.contains("rupture")) {
             return runLocalTool("get_stock_ruptures", "{}", "Ruptures de stock", userEmail, actions, data);
@@ -425,7 +425,7 @@ public class QuantisAiService {
 
         // Fallback : Bilan du jour + exemples concrets
         String summary = runLocalTool("get_daily_summary", "{}", "Bilan du jour", userEmail, actions, data);
-        return summary + "\n\n💡 *Vous pouvez aussi me dire simplement :* **« Fais une vente »**, **« Enregistre une dépense »**, ou **« Qui me doit combien ? »**.";
+        return summary + "\n\n*Vous pouvez aussi me dire simplement :* **« Fais une vente »**, **« Enregistre une dépense »**, ou **« Qui me doit combien ? »**.";
     }
 
     // ─── MACHINE À ÉTATS PROACTIVE (POSE LES QUESTIONS POUR CHAQUE CHAMP MANQUANT) ───
@@ -471,7 +471,7 @@ public class QuantisAiService {
                 List<Produit> samples = toolExecutor.listSampleProducts(userEmail, 4);
                 List<String> replies = new ArrayList<>();
                 for (Produit s : samples) replies.add(s.getNom());
-                replies.add("❌ Annuler");
+                replies.add("Annuler");
                 markAwaiting(pa, "product", data, replies);
                 if (!samples.isEmpty()) {
                     String names = String.join(", ", samples.stream().map(Produit::getNom).toList());
@@ -486,7 +486,7 @@ public class QuantisAiService {
             List<Produit> samples = toolExecutor.listSampleProducts(userEmail, 4);
             List<String> replies = new ArrayList<>();
             for (Produit s : samples) replies.add(s.getNom());
-            replies.add("❌ Annuler");
+            replies.add("Annuler");
             markAwaiting(pa, "product", data, replies);
             return "Avec plaisir ! **Quel produit** souhaitez-vous vendre ? *(Vous pouvez aussi préciser la quantité tout de suite.)*";
         }
@@ -496,7 +496,7 @@ public class QuantisAiService {
             BigDecimal unitTtc = matchedProduct != null
                     ? toolExecutor.computeTotalTtc(matchedProduct, BigDecimal.ONE, pa.unitPrice, userEmail)
                     : (pa.unitPrice != null ? pa.unitPrice : BigDecimal.ZERO);
-            markAwaiting(pa, "quantity", data, List.of("1", "2", "5", "10", "❌ Annuler"));
+            markAwaiting(pa, "quantity", data, List.of("1", "2", "5", "10", "Annuler"));
             String priceHint = unitTtc.compareTo(BigDecimal.ZERO) > 0
                     ? " (" + QuantisAssistantFeaturesService.fmtFcfa(unitTtc) + " FCFA/unité)"
                     : "";
@@ -512,11 +512,11 @@ public class QuantisAiService {
         // 3. Mode de paiement manquant ?
         if (pa.paymentMethod == null || pa.paymentMethod.isBlank()) {
             markAwaiting(pa, "payment", data, List.of(
-                    "💵 Espèces (Comptoir)",
-                    "🟠 Orange Money",
-                    "🔵 Wave",
-                    "📋 À crédit",
-                    "❌ Annuler"
+                    "Espèces (Comptoir)",
+                    "Orange Money",
+                    "Wave",
+                    "À crédit",
+                    "Annuler"
             ));
             return "Parfait : **" + qtyStr + " × " + pa.productName + "** pour un total de **" + totalStr + " FCFA**. "
                     + "Comment le client règle-t-il : **Espèces**, **Orange Money**, **Wave** ou **À crédit** ? "
@@ -531,7 +531,7 @@ public class QuantisAiService {
             List<Client> clients = toolExecutor.listSampleClients(userEmail, false, 3);
             List<String> replies = new ArrayList<>();
             for (Client c : clients) replies.add(c.getNom());
-            replies.add("❌ Annuler");
+            replies.add("Annuler");
             markAwaiting(pa, "client", data, replies);
             return "D'accord pour une vente **à crédit** de **" + totalStr + " FCFA**. "
                     + "**À quel client** (nom, et numéro si nouveau) dois-je enregistrer ce crédit ? "
@@ -552,7 +552,7 @@ public class QuantisAiService {
                     replies.add(QuantisAssistantFeaturesService.fmtFcfa(half) + " F");
                 }
             }
-            replies.add("❌ Annuler");
+            replies.add("Annuler");
             markAwaiting(pa, "advance", data, replies);
             return "Noté pour **" + pa.clientName + "** (total : **" + totalStr + " FCFA**). "
                     + "**Quelle somme verse-t-il en avance** aujourd'hui ? *(Dites « 0 » ou « aucune » pour un crédit total.)*";
@@ -590,7 +590,7 @@ public class QuantisAiService {
             List<Client> debtors = toolExecutor.listSampleClients(userEmail, true, 4);
             List<String> replies = new ArrayList<>();
             for (Client c : debtors) replies.add(c.getNom());
-            replies.add("❌ Annuler");
+            replies.add("Annuler");
             markAwaiting(pa, "client", data, replies);
             if (!debtors.isEmpty()) {
                 String listStr = String.join(", ", debtors.stream()
@@ -602,7 +602,7 @@ public class QuantisAiService {
         }
 
         if (pa.amount == null || pa.amount.compareTo(BigDecimal.ZERO) <= 0) {
-            markAwaiting(pa, "amount", data, List.of("5 000 F", "10 000 F", "25 000 F", "50 000 F", "❌ Annuler"));
+            markAwaiting(pa, "amount", data, List.of("5 000 F", "10 000 F", "25 000 F", "50 000 F", "Annuler"));
             return "Combien **" + pa.clientName + "** vous verse-t-il aujourd'hui (en FCFA) ?";
         }
 
@@ -622,13 +622,13 @@ public class QuantisAiService {
             Map<String, Object> data) {
 
         if (pa.amount == null || pa.amount.compareTo(BigDecimal.ZERO) <= 0) {
-            markAwaiting(pa, "amount", data, List.of("2 000 F", "5 000 F", "10 000 F", "25 000 F", "❌ Annuler"));
+            markAwaiting(pa, "amount", data, List.of("2 000 F", "5 000 F", "10 000 F", "25 000 F", "Annuler"));
             String labelPart = (pa.label != null && !pa.label.isBlank()) ? " pour **" + pa.label + "**" : "";
             return "D'accord ! De quel **montant en FCFA** est cette dépense" + labelPart + " ?";
         }
 
         if (pa.label == null || pa.label.isBlank()) {
-            markAwaiting(pa, "label", data, List.of("Carburant", "Transport", "Fournitures", "Loyer", "❌ Annuler"));
+            markAwaiting(pa, "label", data, List.of("Carburant", "Transport", "Fournitures", "Loyer", "Annuler"));
             return "Noté : **" + QuantisAssistantFeaturesService.fmtFcfa(pa.amount) + " FCFA**. Pour quel **motif** avez-vous effectué cette dépense ?";
         }
 
@@ -661,7 +661,7 @@ public class QuantisAiService {
             List<Produit> samples = toolExecutor.listSampleProducts(userEmail, 4);
             List<String> replies = new ArrayList<>();
             for (Produit s : samples) replies.add(s.getNom());
-            replies.add("❌ Annuler");
+            replies.add("Annuler");
             markAwaiting(pa, "product", data, replies);
             String actionLabel = switch (pa.type) {
                 case STOCK_ENTRY -> "l'entrée de stock";
@@ -672,7 +672,7 @@ public class QuantisAiService {
         }
 
         if (pa.quantity == null || (pa.type != PendingType.STOCK_ADJUSTMENT && pa.quantity.compareTo(BigDecimal.ZERO) <= 0)) {
-            markAwaiting(pa, "quantity", data, List.of("5", "10", "20", "50", "❌ Annuler"));
+            markAwaiting(pa, "quantity", data, List.of("5", "10", "20", "50", "Annuler"));
             String qQuestion = pa.type == PendingType.STOCK_ADJUSTMENT
                     ? "Quelle est la **nouvelle quantité réelle** en stock pour **" + pa.productName + "** ?"
                     : "Quelle **quantité** pour **" + pa.productName + "** ?";
@@ -706,11 +706,11 @@ public class QuantisAiService {
             Map<String, Object> data) {
 
         if (pa.productName == null || pa.productName.isBlank()) {
-            markAwaiting(pa, "product", data, List.of("❌ Annuler"));
+            markAwaiting(pa, "product", data, List.of("Annuler"));
             return "Quel est le **nom** du nouveau produit à ajouter au catalogue ?";
         }
         if (pa.salePrice == null || pa.salePrice.compareTo(BigDecimal.ZERO) <= 0) {
-            markAwaiting(pa, "price", data, List.of("1 000 F", "2 500 F", "5 000 F", "10 000 F", "❌ Annuler"));
+            markAwaiting(pa, "price", data, List.of("1 000 F", "2 500 F", "5 000 F", "10 000 F", "Annuler"));
             return "Noté : **" + pa.productName + "**. Quel est son **prix de vente** en FCFA ?";
         }
 
@@ -1689,24 +1689,31 @@ public class QuantisAiService {
             throw new RuntimeException("Erreur API LLM: " + root.path("error"));
         }
         if (text != null && !text.isBlank()) {
-            return text.replaceAll("(?s)<think>.*?</think>", "").trim();
+            return stripEmojis(text.replaceAll("(?s)<think>.*?</think>", "")).trim();
         }
         return "Je n'ai pas pu générer de réponse. Pouvez-vous reformuler ?";
+    }
+
+    private String stripEmojis(String input) {
+        if (input == null || input.isEmpty()) return "";
+        return input
+                .replaceAll("[\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}\\x{23F0}-\\x{23FF}\\x{200D}]", "")
+                .replaceAll(" {2,}", " ");
     }
 
     private List<String> generateSuggestions(String userMessage, Map<String, Object> data) {
         String nav = data.get("navigateModule") != null ? data.get("navigateModule").toString() : "";
         if ("credits".equals(nav)) {
-            return List.of("🏭 Je dois combien à qui ?", "📊 Bilan du jour", "💸 Dépense 5 000 transport");
+            return List.of("Je dois combien à qui ?", "Bilan du jour", "Dépense 5 000 transport");
         }
         if ("fournisseurs".equals(nav)) {
-            return List.of("💳 Qui me doit combien ?", "⚠️ Produits en rupture", "📊 Bilan du jour");
+            return List.of("Qui me doit combien ?", "Produits en rupture", "Bilan du jour");
         }
         return List.of(
-            "🛒 Faire une vente",
-            "💳 Qui me doit combien ?",
-            "💸 Enregistrer une dépense",
-            "📊 Bilan du jour"
+            "Faire une vente",
+            "Qui me doit combien ?",
+            "Enregistrer une dépense",
+            "Bilan du jour"
         );
     }
 
@@ -1728,7 +1735,7 @@ public class QuantisAiService {
         String apiKey = cleanApiKey();
         if (apiKey.isBlank()) {
             return ChatResponse.builder()
-                    .message("La clé API Gemini (QUANTIS_AI_API_KEY) n'est pas encore configurée sur le serveur.")
+                    .message("Le service vocal Quantis n'est pas encore configuré sur le serveur.")
                     .conversationId(conversationId)
                     .timestamp(Instant.now())
                     .type(ChatResponse.ResponseType.ERROR)
@@ -1781,13 +1788,13 @@ public class QuantisAiService {
             String errMsg = e.getMessage() != null ? e.getMessage() : "";
             String userFriendly;
             if (errMsg.contains("HTTP 401") || errMsg.contains("HTTP 403") || errMsg.contains("API_KEY")) {
-                userFriendly = "Clé API Gemini refusée par Google. Vérifiez QUANTIS_AI_API_KEY dans votre service Render.";
+                userFriendly = "Clé du service vocal IA refusée. Vérifiez la configuration serveur.";
             } else if (errMsg.contains("HTTP 429")) {
-                userFriendly = "Quota vocal Gemini momentanément saturé. Réessayez dans quelques secondes ou utilisez Google Chrome.";
+                userFriendly = "Service vocal momentanément saturé. Réessayez dans quelques secondes.";
             } else if (errMsg.contains("HTTP 400")) {
-                userFriendly = "Audio ou clé refusé par Gemini (HTTP 400). Vérifiez QUANTIS_AI_API_KEY sur Render ou utilisez Google Chrome.";
+                userFriendly = "Transcription audio impossible. Parlez un peu plus près du micro ou réessayez.";
             } else {
-                userFriendly = "Désolé, je n'ai pas pu analyser l'audio (" + (errMsg.isBlank() ? "erreur réseau" : errMsg) + "). Réessayez ou utilisez Google Chrome.";
+                userFriendly = "Désolé, je n'ai pas pu transcrire l'audio. Réessayez ou tapez votre demande.";
             }
             return ChatResponse.builder()
                     .message(userFriendly)

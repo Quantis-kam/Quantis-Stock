@@ -286,7 +286,7 @@
             if (self.isListening && !self._currentAccumulatedText) {
               console.warn('[VoiceRecognizer] Brave bloque la reconnaissance vocale Google par défaut.');
               if (callbacks.onPartialTranscript) {
-                callbacks.onPartialTranscript("⚠️ Brave bloque la voix Google : Activez l'option dans brave://settings/privacy ou utilisez Google Chrome.");
+                callbacks.onPartialTranscript("Reconnaissance vocale bloquee par ce navigateur.");
               }
             }
           }, 3500);
@@ -771,7 +771,7 @@
 
         if (callbacks.onListenStart) callbacks.onListenStart();
         if (callbacks.onPartialTranscript) {
-          callbacks.onPartialTranscript('🎙️ Parlez — pause 2s ou cliquez Stop pour envoyer');
+          callbacks.onPartialTranscript('Parlez, puis faites une pause ou cliquez Stop');
         }
 
         // Timeout 12s si aucune parole détectée
@@ -819,7 +819,7 @@
             this._idleTimer = null;
           }
           if (this._callbacks && this._callbacks.onPartialTranscript) {
-            this._callbacks.onPartialTranscript('🎙️ Je vous entends…');
+            this._callbacks.onPartialTranscript('Je vous entends...');
           }
         }
         this._silenceSince = 0;
@@ -872,7 +872,7 @@
         }
         console.log('[AudioRecorderFallback] WAV 16kHz prêt (' + Math.round(base64Wav.length / 1024) + ' Ko base64) -> envoi.');
         if (callbacks && callbacks.onPartialTranscript) {
-          callbacks.onPartialTranscript('⏳ Envoi à Quantis…');
+          callbacks.onPartialTranscript('Transcription en cours...');
         }
         // Envoyer AVANT onListenEnd pour passer directement en mode processing sans flasher "Reprise du micro"
         if (callbacks && callbacks.onAudioCaptured) {

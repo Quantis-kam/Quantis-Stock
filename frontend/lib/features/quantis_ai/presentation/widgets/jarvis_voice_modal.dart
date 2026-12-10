@@ -72,11 +72,11 @@ class _JarvisVoiceModalState extends ConsumerState<JarvisVoiceModal> {
   StreamSubscription? _errorSub;
 
   static const _defaultQuickCommands = [
-    ('🛒 Faire une vente', 'Fais une vente'),
-    ('💳 Qui me doit combien ?', 'Qui me doit combien ?'),
-    ('🏭 Je dois combien à qui ?', 'Je dois combien à qui ?'),
-    ('💸 Enregistrer une dépense', 'Enregistre une dépense'),
-    ('📊 Bilan du jour', 'Bilan du jour'),
+    ('Faire une vente', 'Fais une vente'),
+    ('Qui me doit combien ?', 'Qui me doit combien ?'),
+    ('Je dois combien à qui ?', 'Je dois combien à qui ?'),
+    ('Enregistrer une dépense', 'Enregistre une dépense'),
+    ('Bilan du jour', 'Bilan du jour'),
   ];
 
   @override
@@ -222,7 +222,7 @@ class _JarvisVoiceModalState extends ConsumerState<JarvisVoiceModal> {
           _voiceService.addAction(
             stepId,
             event.label ?? 'Traitement en cours...',
-            icon: event.icon ?? '⚙️',
+            icon: event.icon ?? '',
           );
         } else if (event.type == ChatStreamEventType.complete) {
           for (final a in _voiceService.currentActions) {
@@ -256,7 +256,7 @@ class _JarvisVoiceModalState extends ConsumerState<JarvisVoiceModal> {
       _voiceService.addAction(
         'speak',
         response.awaitingReply ? 'Quantis attend votre réponse...' : 'Réponse vocale...',
-        icon: response.awaitingReply ? '💬' : '🔊',
+        icon: response.awaitingReply ? '' : '',
       );
       _voiceService.speak(response.text);
 
@@ -647,7 +647,7 @@ class _JarvisVoiceModalState extends ConsumerState<JarvisVoiceModal> {
                                     Padding(
                                       padding: EdgeInsets.only(bottom: _lastAssistantResponse.isNotEmpty ? 8 : 0),
                                       child: Text(
-                                        '🗣️ « $_currentTranscript »',
+                                        '« $_currentTranscript »',
                                         textAlign: TextAlign.center,
                                         style: const TextStyle(
                                           color: Color(0xFF00E5FF),
@@ -890,15 +890,15 @@ class _JarvisVoiceModalState extends ConsumerState<JarvisVoiceModal> {
   String _getStatusText(VoiceState state) {
     switch (state) {
       case VoiceState.listening:
-        return '🎙️ Je vous écoute...';
+        return 'Je vous écoute...';
       case VoiceState.processing:
-        return '🧠 Enregistrement dans vos registres...';
+        return 'Enregistrement dans vos registres...';
       case VoiceState.speaking:
-        return '🔊 Quantis vous répond...';
+        return 'Quantis vous répond...';
       case VoiceState.error:
-        return '⚠️ Micro en pause — utilisez le clavier ou un clic rapide';
+        return 'Micro en pause — utilisez le clavier ou un clic rapide';
       case VoiceState.standby:
-        return '✨ Prêt — Cliquez le micro ou choisissez une action';
+        return 'Prêt — Cliquez le micro ou choisissez une action';
     }
   }
 

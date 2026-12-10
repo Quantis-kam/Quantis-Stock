@@ -245,20 +245,20 @@ public class QuantisToolExecutor {
 
     private ToolResult getDailySummary(String userEmail) {
         Map<String, Object> b = featuresService.getDailyBrief(userEmail);
-        StringBuilder sb = new StringBuilder("## 📊 Bilan du jour — " + b.get("entrepriseNom") + "\n\n");
+        StringBuilder sb = new StringBuilder("## Bilan du jour — " + b.get("entrepriseNom") + "\n\n");
         sb.append("| Indicateur | Valeur |\n");
         sb.append("|------------|-------:|\n");
-        sb.append("| 💰 Ventes du jour | **").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("ventesJour"))).append(" FCFA** (").append(b.get("nbVentesJour")).append(") |\n");
-        sb.append("| 📈 Bénéfice net estimé | **").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("beneficeNetEstime"))).append(" FCFA** |\n");
-        sb.append("| 💵 Encaissements caisse | ").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("entreesCaisseJour"))).append(" FCFA |\n");
-        sb.append("| 📉 Dépenses du jour | ").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("depensesJour"))).append(" FCFA |\n");
-        sb.append("| 💳 Crédits clients dehors | ").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("creancesClients"))).append(" FCFA (").append(b.get("nbDebiteurs")).append(") |\n");
-        sb.append("| 🏭 Dettes fournisseurs | ").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("dettesFournisseurs"))).append(" FCFA |\n");
-        sb.append("| 📦 Ruptures / Alertes | ").append(b.get("rupturesStock")).append(" / ").append(b.get("alertesStock")).append(" |\n");
+        sb.append("| Ventes du jour | **").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("ventesJour"))).append(" FCFA** (").append(b.get("nbVentesJour")).append(") |\n");
+        sb.append("| Bénéfice net estimé | **").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("beneficeNetEstime"))).append(" FCFA** |\n");
+        sb.append("| Encaissements caisse | ").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("entreesCaisseJour"))).append(" FCFA |\n");
+        sb.append("| Dépenses du jour | ").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("depensesJour"))).append(" FCFA |\n");
+        sb.append("| Crédits clients dehors | ").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("creancesClients"))).append(" FCFA (").append(b.get("nbDebiteurs")).append(") |\n");
+        sb.append("| Dettes fournisseurs | ").append(QuantisAssistantFeaturesService.fmtFcfa((BigDecimal) b.get("dettesFournisseurs"))).append(" FCFA |\n");
+        sb.append("| Ruptures / Alertes | ").append(b.get("rupturesStock")).append(" / ").append(b.get("alertesStock")).append(" |\n");
 
         int nbSensibles = ((Number) b.getOrDefault("nbAlertesSensibles", 0)).intValue();
         if (nbSensibles > 0) {
-            sb.append("\n🚨 **").append(nbSensibles).append(" alerte(s) sensible(s) aujourd'hui** (annulation / écart détecté).");
+            sb.append("\n**").append(nbSensibles).append(" alerte(s) sensible(s) aujourd'hui** (annulation / écart détecté).");
         }
         return ToolResult.success(sb.toString(), "dashboard", Map.of(
                 "whatsappMessage", b.get("whatsappMessage")
@@ -272,11 +272,11 @@ public class QuantisToolExecutor {
                 : clientRepository.findDebiteurs();
 
         if (debiteurs.isEmpty()) {
-            return ToolResult.success("✅ **Aucun crédit client en retard !** Tous vos clients sont à jour.", "credits");
+            return ToolResult.success("**Aucun crédit client en retard !** Tous vos clients sont à jour.", "credits");
         }
 
         BigDecimal total = BigDecimal.ZERO;
-        StringBuilder sb = new StringBuilder("## 💳 Crédits clients à recouvrer (" + debiteurs.size() + " client(s))\n\n");
+        StringBuilder sb = new StringBuilder("## Crédits clients à recouvrer (" + debiteurs.size() + " client(s))\n\n");
         sb.append("| Client | Téléphone | Reste dû |\n");
         sb.append("|--------|-----------|--------:|\n");
         for (Client c : debiteurs) {
@@ -297,11 +297,11 @@ public class QuantisToolExecutor {
                 : fournisseurRepository.findCrediteurs();
 
         if (crediteurs.isEmpty()) {
-            return ToolResult.success("✅ **Aucune dette fournisseur en cours !** Vous ne devez rien actuellement.", "fournisseurs");
+            return ToolResult.success("**Aucune dette fournisseur en cours !** Vous ne devez rien actuellement.", "fournisseurs");
         }
 
         BigDecimal total = BigDecimal.ZERO;
-        StringBuilder sb = new StringBuilder("## 🏭 Dettes fournisseurs (« Je dois combien à qui ? »)\n\n");
+        StringBuilder sb = new StringBuilder("## Dettes fournisseurs (« Je dois combien à qui ? »)\n\n");
         sb.append("| Fournisseur | Téléphone | Montant dû |\n");
         sb.append("|-------------|-----------|----------:|\n");
         for (Fournisseur f : crediteurs) {
@@ -400,8 +400,8 @@ public class QuantisToolExecutor {
         String navModule = hasCredit ? "credits" : "factures";
 
         StringBuilder sb = new StringBuilder();
-        sb.append(hasCredit ? "✅ **Vente à crédit enregistrée dans Quantis-Stock !**\n\n"
-                            : "✅ **Vente encaissée et facturée !**\n\n");
+        sb.append(hasCredit ? "**Vente à crédit enregistrée dans Quantis-Stock !**\n\n"
+                            : "**Vente encaissée et facturée !**\n\n");
         sb.append("| Détail | Valeur |\n");
         sb.append("|--------|-------:|\n");
         sb.append("| Facture | **").append(resp.getDocument().getNumero()).append("** |\n");
@@ -412,7 +412,7 @@ public class QuantisToolExecutor {
         if (hasCredit) {
             sb.append("| Reste à crédit | **").append(QuantisAssistantFeaturesService.fmtFcfa(resp.getSoldeRestant())).append(" FCFA** |\n");
         }
-        sb.append("\n📦 *Stock déduit, caisse et registre mis à jour automatiquement.*");
+        sb.append("\n*Stock déduit, caisse et registre mis à jour automatiquement.*");
 
         return ToolResult.success(sb.toString(), navModule, Map.of(
                 "documentNumero", resp.getDocument().getNumero(),
@@ -448,11 +448,11 @@ public class QuantisToolExecutor {
         Map<String, Object> res = documentService.reglerCreanceClient(client.getId(), req, userEmail);
         BigDecimal nouveauSolde = (BigDecimal) res.getOrDefault("nouveauSolde", BigDecimal.ZERO);
 
-        String sb = "✅ **Règlement client encaissé !**\n\n"
+        String sb = "**Règlement client encaissé !**\n\n"
                 + "- **Client** : " + res.get("clientNom") + "\n"
                 + "- **Montant encaissé** : **" + QuantisAssistantFeaturesService.fmtFcfa(amount) + " FCFA** (" + moyen.getLibelle() + ")\n"
                 + "- **Nouveau solde restant dû** : **" + QuantisAssistantFeaturesService.fmtFcfa(nouveauSolde) + " FCFA**\n\n"
-                + "💵 *Caisse et fiche client mises à jour en direct.*";
+                + "*Caisse et fiche client mises à jour en direct.*";
         return ToolResult.success(sb, "credits");
     }
 
@@ -475,11 +475,11 @@ public class QuantisToolExecutor {
 
         MouvementCaisse saved = comptabiliteService.enregistrerMouvement(mvt, userEmail);
 
-        String sb = "✅ **Dépense enregistrée dans le Journal de Caisse !**\n\n"
+        String sb = "**Dépense enregistrée dans le Journal de Caisse !**\n\n"
                 + "- **Motif** : " + saved.getLibelle() + "\n"
                 + "- **Montant sorti** : **-" + QuantisAssistantFeaturesService.fmtFcfa(saved.getMontant()) + " FCFA**\n"
                 + "- **Catégorie** : " + (saved.getCategorie() != null ? saved.getCategorie() : "Dépenses") + "\n\n"
-                + "📊 *Déduit automatiquement de votre session de caisse et du bénéfice du jour.*";
+                + "*Déduit automatiquement de votre session de caisse et du bénéfice du jour.*";
         return ToolResult.success(sb, "caisse");
     }
 
@@ -495,9 +495,9 @@ public class QuantisToolExecutor {
     private ToolResult getStockAlerts() {
         List<StockCourant> alertes = stockService.getAlertesBasses();
         if (alertes.isEmpty()) {
-            return ToolResult.success("✅ Aucune alerte de stock bas. Tous les produits sont au-dessus de leur seuil.", "stock");
+            return ToolResult.success("Aucune alerte de stock bas. Tous les produits sont au-dessus de leur seuil.", "stock");
         }
-        StringBuilder sb = new StringBuilder("⚠️ **Alertes de stock bas** (" + alertes.size() + " produit(s)) :\n\n");
+        StringBuilder sb = new StringBuilder("**Alertes de stock bas** (" + alertes.size() + " produit(s)) :\n\n");
         sb.append("| Produit | Stock | Seuil | Dépôt |\n");
         sb.append("|---------|:-----:|:-----:|-------|\n");
         for (StockCourant sc : alertes) {
@@ -513,9 +513,9 @@ public class QuantisToolExecutor {
     private ToolResult getStockRuptures() {
         List<StockCourant> ruptures = stockService.getRuptures();
         if (ruptures.isEmpty()) {
-            return ToolResult.success("✅ Aucune rupture de stock. Tous les produits sont disponibles.", "stock");
+            return ToolResult.success("Aucune rupture de stock. Tous les produits sont disponibles.", "stock");
         }
-        StringBuilder sb = new StringBuilder("🚨 **Ruptures de stock** (" + ruptures.size() + " produit(s)) :\n\n");
+        StringBuilder sb = new StringBuilder("**Ruptures de stock** (" + ruptures.size() + " produit(s)) :\n\n");
         for (StockCourant sc : ruptures) {
             sb.append("- **").append(sc.getProduit().getNom()).append("** (")
               .append(sc.getProduit().getSku()).append(") — Dépôt : ")
@@ -536,7 +536,7 @@ public class QuantisToolExecutor {
             return ToolResult.success("Aucun produit trouvé pour « " + query + " ».", "produits");
         }
 
-        StringBuilder sb = new StringBuilder("📦 **Résultats pour « " + query + " »** (" + results.getTotalElements() + ") :\n\n");
+        StringBuilder sb = new StringBuilder("**Résultats pour « " + query + " »** (" + results.getTotalElements() + ") :\n\n");
         sb.append("| ID | Produit | Prix Vente |\n");
         sb.append("|----|---------|----------:|\n");
         for (Produit p : results) {
@@ -554,7 +554,7 @@ public class QuantisToolExecutor {
         Produit p = produitService.findById(productId);
         List<StockCourant> stocks = stockService.getStockByProduit(productId);
 
-        StringBuilder sb = new StringBuilder("## 📦 " + p.getNom() + "\n\n");
+        StringBuilder sb = new StringBuilder("## " + p.getNom() + "\n\n");
         sb.append("- **SKU** : ").append(p.getSku()).append("\n");
         sb.append("- **Prix d'achat** : ").append(QuantisAssistantFeaturesService.fmtFcfa(p.getPrixAchat())).append(" FCFA\n");
         sb.append("- **Prix de vente** : **").append(QuantisAssistantFeaturesService.fmtFcfa(p.getPrixVente())).append(" FCFA**\n");
@@ -579,7 +579,7 @@ public class QuantisToolExecutor {
         }
 
         Produit p = stocks.get(0).getProduit();
-        StringBuilder sb = new StringBuilder("📊 **Stock de " + p.getNom() + "** :\n\n");
+        StringBuilder sb = new StringBuilder("**Stock de " + p.getNom() + "** :\n\n");
         BigDecimal total = BigDecimal.ZERO;
         for (StockCourant sc : stocks) {
             sb.append("- **").append(sc.getDepot() != null ? sc.getDepot().getNom() : "Principal")
@@ -592,7 +592,7 @@ public class QuantisToolExecutor {
 
     private ToolResult getPatrimoine() {
         Map<String, Object> p = dashboardService.getPatrimoine();
-        StringBuilder sb = new StringBuilder("## 💰 Patrimoine Net de l'entreprise\n\n");
+        StringBuilder sb = new StringBuilder("## Patrimoine Net de l'entreprise\n\n");
         sb.append("| Poste | Montant |\n");
         sb.append("|-------|--------:|\n");
         sb.append("| Valeur du stock | ").append(QuantisAssistantFeaturesService.fmtFcfa(toBd(p.get("valeurStock")))).append(" FCFA |\n");
@@ -608,7 +608,7 @@ public class QuantisToolExecutor {
         List<Map<String, Object>> ventes = dashboardService.getVentesParMois(year);
         String[] moisNoms = {"Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc"};
 
-        StringBuilder sb = new StringBuilder("## 📈 Ventes " + year + "\n\n");
+        StringBuilder sb = new StringBuilder("## Ventes " + year + "\n\n");
         sb.append("| Mois | Entrées | Sorties | Marge |\n");
         sb.append("|------|--------:|--------:|------:|\n");
         for (Map<String, Object> v : ventes) {
@@ -642,7 +642,7 @@ public class QuantisToolExecutor {
             .build();
 
         Produit p = produitService.create(request);
-        return ToolResult.success("✅ Produit **" + p.getNom() + "** créé dans votre catalogue !\n" +
+        return ToolResult.success("Produit **" + p.getNom() + "** créé dans votre catalogue !\n" +
             "- **SKU** : " + p.getSku() + "\n" +
             "- **Prix de vente** : " + QuantisAssistantFeaturesService.fmtFcfa(p.getPrixVente()) + " FCFA", "produits");
     }
@@ -661,7 +661,7 @@ public class QuantisToolExecutor {
 
         MouvementStock m = stockService.enregistrerMouvement(request, userEmail);
         Produit p = m.getProduit();
-        return ToolResult.success("✅ **Entrée de stock enregistrée !** 📦\n\n" +
+        return ToolResult.success("**Entrée de stock enregistrée !**\n\n" +
             "- **Produit** : " + p.getNom() + "\n" +
             "- **Quantité ajoutée** : **+" + m.getQuantite() + "**\n" +
             "- **Dépôt** : " + (m.getDepotDest() != null ? m.getDepotDest().getNom() : "Principal"), "stock");
@@ -682,7 +682,7 @@ public class QuantisToolExecutor {
 
         MouvementStock m = stockService.enregistrerMouvement(request, userEmail);
         Produit p = m.getProduit();
-        return ToolResult.success("✅ **Sortie de stock enregistrée !** 📉\n\n" +
+        return ToolResult.success("**Sortie de stock enregistrée !**\n\n" +
             "- **Produit** : " + p.getNom() + "\n" +
             "- **Quantité retirée** : **-" + m.getQuantite() + "**\n" +
             "- **Dépôt** : " + (m.getDepotSource() != null ? m.getDepotSource().getNom() : "Principal"), "stock");
@@ -703,7 +703,7 @@ public class QuantisToolExecutor {
 
         MouvementStock m = stockService.enregistrerMouvement(request, userEmail);
         Produit p = m.getProduit();
-        return ToolResult.success("✅ **Stock ajusté avec succès !** ⚖️\n\n" +
+        return ToolResult.success("**Stock ajusté avec succès !**\n\n" +
             "- **Produit** : " + p.getNom() + "\n" +
             "- **Nouveau stock** : **" + m.getQuantite() + "** unité(s)\n" +
             "- **Dépôt** : " + (m.getDepotDest() != null ? m.getDepotDest().getNom() : "Principal"), "stock");
@@ -907,17 +907,17 @@ public class QuantisToolExecutor {
     }
 
     private String formatKpis(Map<String, Object> kpis) {
-        StringBuilder sb = new StringBuilder("## 📊 Tableau de bord du mois\n\n");
+        StringBuilder sb = new StringBuilder("## Tableau de bord du mois\n\n");
         sb.append("| Indicateur | Valeur |\n");
         sb.append("|------------|-------:|\n");
         sb.append("| Produits | ").append(kpis.getOrDefault("totalProduits", 0)).append(" |\n");
         sb.append("| Clients | ").append(kpis.getOrDefault("totalClients", 0)).append(" |\n");
         sb.append("| Fournisseurs | ").append(kpis.getOrDefault("totalFournisseurs", 0)).append(" |\n");
-        sb.append("| ⚠️ Alertes stock | ").append(kpis.getOrDefault("alertesStock", 0)).append(" |\n");
-        sb.append("| 🚨 Ruptures | ").append(kpis.getOrDefault("rupturesStock", 0)).append(" |\n");
-        sb.append("| 💰 CA du mois | ").append(QuantisAssistantFeaturesService.fmtFcfa(toBd(kpis.get("caMois")))).append(" FCFA |\n");
-        sb.append("| 📉 Dépenses du mois | ").append(QuantisAssistantFeaturesService.fmtFcfa(toBd(kpis.get("depensesMois")))).append(" FCFA |\n");
-        sb.append("| 📈 Marge du mois | ").append(QuantisAssistantFeaturesService.fmtFcfa(toBd(kpis.get("margeMois")))).append(" FCFA |\n");
+        sb.append("| Alertes stock | ").append(kpis.getOrDefault("alertesStock", 0)).append(" |\n");
+        sb.append("| Ruptures | ").append(kpis.getOrDefault("rupturesStock", 0)).append(" |\n");
+        sb.append("| CA du mois | ").append(QuantisAssistantFeaturesService.fmtFcfa(toBd(kpis.get("caMois")))).append(" FCFA |\n");
+        sb.append("| Dépenses du mois | ").append(QuantisAssistantFeaturesService.fmtFcfa(toBd(kpis.get("depensesMois")))).append(" FCFA |\n");
+        sb.append("| Marge du mois | ").append(QuantisAssistantFeaturesService.fmtFcfa(toBd(kpis.get("margeMois")))).append(" FCFA |\n");
         return sb.toString();
     }
 
