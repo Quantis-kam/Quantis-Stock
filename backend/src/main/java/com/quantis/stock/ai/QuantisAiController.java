@@ -5,6 +5,7 @@ import com.quantis.stock.ai.dto.ChatResponse;
 import com.quantis.stock.ai.dto.FlashInventoryApplyRequest;
 import com.quantis.stock.ai.dto.InvoiceScanApplyRequest;
 import com.quantis.stock.ai.dto.InvoiceScanRequest;
+import com.quantis.stock.ai.dto.VoiceAudioRequest;
 import com.quantis.stock.dto.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +51,19 @@ public class QuantisAiController {
             Authentication authentication) {
         String userEmail = authentication.getName();
         ChatResponse response = aiService.chat(request, userEmail);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Endpoint vocal universel (Brave, Firefox, Safari iOS, Chrome, Edge) :
+     * reçoit un clip audio micro en base64, le transcrit par Gemini Audio natif et exécute l'action.
+     */
+    @PostMapping("/voice-audio")
+    public ResponseEntity<ChatResponse> voiceAudio(
+            @Valid @RequestBody VoiceAudioRequest request,
+            Authentication authentication) {
+        String userEmail = authentication.getName();
+        ChatResponse response = aiService.processVoiceAudio(request, userEmail);
         return ResponseEntity.ok(response);
     }
 

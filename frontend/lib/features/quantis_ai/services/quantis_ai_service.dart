@@ -63,6 +63,32 @@ class QuantisAiService {
     }
   }
 
+  /// Envoie un clip audio micro (base64) à Gemini Audio natif (Brave, Firefox, Safari iOS, Chrome).
+  static Future<QuantisResponse> sendVoiceAudio(
+    String audioBase64,
+    String mimeType, {
+    String? conversationId,
+  }) async {
+    try {
+      final response = await ApiClient.instance.post(
+        '/quantis/voice-audio',
+        data: {
+          'audioBase64': audioBase64,
+          'mimeType': mimeType,
+          if (conversationId != null) 'conversationId': conversationId,
+        },
+      );
+      return QuantisResponse.fromJson(response.data);
+    } on DioException {
+      return QuantisResponse(
+        message: 'Impossible d\'envoyer l\'audio à Quantis. Vérifiez votre connexion. 🔌',
+        conversationId: conversationId ?? '',
+        type: 'ERROR',
+        suggestions: [],
+      );
+    }
+  }
+
   /// Écoute en streaming SSE (mobile/desktop) ou appel direct propre (Web — évite le double appel Dio Web).
   static Stream<ChatStreamEvent> chatStream(
     String message, {

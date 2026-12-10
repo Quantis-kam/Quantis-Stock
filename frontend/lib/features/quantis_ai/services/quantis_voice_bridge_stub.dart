@@ -4,6 +4,7 @@ void setupVoiceCallbacks({
   required void Function() onWakeUp,
   required void Function(String text) onPartialTranscript,
   required void Function(String text) onFinalTranscript,
+  void Function(String base64, String mimeType)? onAudioCaptured,
   required void Function(double level) onAudioLevel,
   required void Function() onListenStart,
   required void Function() onListenEnd,

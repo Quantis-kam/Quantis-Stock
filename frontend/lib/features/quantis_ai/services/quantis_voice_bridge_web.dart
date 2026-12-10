@@ -26,6 +26,7 @@ void setupVoiceCallbacks({
   required void Function() onWakeUp,
   required void Function(String text) onPartialTranscript,
   required void Function(String text) onFinalTranscript,
+  void Function(String base64, String mimeType)? onAudioCaptured,
   required void Function(double level) onAudioLevel,
   required void Function() onListenStart,
   required void Function() onListenEnd,
@@ -44,6 +45,11 @@ void setupVoiceCallbacks({
     js_util.setProperty(listeners, 'onWakeUp', js_util.allowInterop(() => onWakeUp()));
     js_util.setProperty(listeners, 'onPartialTranscript', js_util.allowInterop((dynamic text) => onPartialTranscript(text?.toString() ?? '')));
     js_util.setProperty(listeners, 'onFinalTranscript', js_util.allowInterop((dynamic text) => onFinalTranscript(text?.toString() ?? '')));
+    if (onAudioCaptured != null) {
+      js_util.setProperty(listeners, 'onAudioCaptured', js_util.allowInterop((dynamic b64, dynamic mime) {
+        onAudioCaptured(b64?.toString() ?? '', mime?.toString() ?? 'audio/webm');
+      }));
+    }
     js_util.setProperty(listeners, 'onAudioLevel', js_util.allowInterop((dynamic level) => onAudioLevel((level as num?)?.toDouble() ?? 0.0)));
     js_util.setProperty(listeners, 'onListenStart', js_util.allowInterop(() => onListenStart()));
     js_util.setProperty(listeners, 'onListenEnd', js_util.allowInterop(() => onListenEnd()));

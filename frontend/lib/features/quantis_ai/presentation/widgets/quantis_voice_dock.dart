@@ -7,6 +7,7 @@ import '../../../../core/utils/whatsapp_share_helper.dart';
 import '../../services/quantis_ai_service.dart';
 import '../../services/quantis_copilot_bridge.dart';
 import '../../services/quantis_voice_service.dart';
+import '../models/chat_ui_message.dart';
 import '../providers/quantis_ai_controller.dart';
 import '../quantis_ai_launcher.dart';
 
@@ -50,6 +51,7 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
   StreamSubscription? _audioSub;
   StreamSubscription? _partialSub;
   StreamSubscription? _finalSub;
+  StreamSubscription? _audioCapturedSub;
   StreamSubscription? _silenceSub;
   StreamSubscription? _errorSub;
 
@@ -121,6 +123,13 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
       }
     });
 
+    // Mode Vocal Universel (Brave, Firefox, Safari iOS, secours réseau Chrome) -> Gemini Audio natif !
+    _audioCapturedSub = _voiceService.audioCapturedStream.listen((audio) {
+      if (mounted && _state != VoiceState.speaking && _state != VoiceState.processing) {
+        _submitVoiceAudio(audio);
+      }
+    });
+
     _errorSub = _voiceService.errorStream.listen((err) {
       if (mounted) setState(() => _voiceErrorHint = err);
     });
@@ -138,6 +147,7 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
     _audioSub?.cancel();
     _partialSub?.cancel();
     _finalSub?.cancel();
+    _audioCapturedSub?.cancel();
     _silenceSub?.cancel();
     _errorSub?.cancel();
     _waveController.dispose();
@@ -164,9 +174,9 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
     if (_state == VoiceState.listening) {
       final textToSend = _currentTranscript.trim();
       _voiceService.stopListening();
-      if (textToSend.isNotEmpty) {
+      if (textToSend.isNotEmpty && !textToSend.startsWith('🎙️')) {
         _submitCommand(textToSend);
-      } else {
+      } else if (textToSend.isEmpty) {
         // L'utilisateur a volontairement coupé le micro : mettre en pause la conversation continue
         setState(() => _conversationActive = false);
       }
@@ -182,6 +192,30 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
       });
       _voiceService.startListening();
     }
+  }
+
+  Future<void> _submitVoiceAudio(CapturedAudio audio) async {
+    if (_state == VoiceState.processing) return;
+
+    _autoListenTimer?.cancel();
+    setState(() {
+      _currentTranscript = '';
+      _activeStepLabel = 'Écoute et analyse Gemini Audio…';
+      _voiceErrorHint = null;
+      _minimized = false;
+    });
+
+    _voiceService.setProcessing();
+
+    final (response, transcript) = await ref
+        .read(quantisAiProvider.notifier)
+        .sendVoiceAudio(audio.base64, audio.mimeType);
+
+    if (!mounted) return;
+    if (transcript.isNotEmpty) {
+      setState(() => _currentTranscript = transcript);
+    }
+    _applyAssistantResponse(response);
   }
 
   Future<void> _submitCommand(String rawText) async {
@@ -210,7 +244,10 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
     );
 
     if (!mounted) return;
+    _applyAssistantResponse(response);
+  }
 
+  void _applyAssistantResponse(ChatUiMessage? response) {
     if (response == null) {
       setState(() {
         _activeStepLabel = null;

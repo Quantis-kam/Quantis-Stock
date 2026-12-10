@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.quantis.stock.ai.dto.ChatRequest;
 import com.quantis.stock.ai.dto.ChatResponse;
+import com.quantis.stock.ai.dto.VoiceAudioRequest;
 import com.quantis.stock.model.Client;
 import com.quantis.stock.model.Produit;
 import lombok.RequiredArgsConstructor;
@@ -1694,6 +1695,129 @@ public class QuantisAiService {
     public void clearConversation(String conversationId) {
         conversationHistory.remove(conversationId);
         pendingActions.remove(conversationId);
+    }
+
+    /**
+     * Mode Vocal Universel (Brave, Firefox, Safari iOS, Chrome, Edge) :
+     * Reçoit un enregistrement micro (webm/mp4/ogg/wav) en base64, le transcrit fidèlement
+     * avec Gemini Audio natif, puis exécute toute la logique conversationnelle & outils Quantis.
+     */
+    public ChatResponse processVoiceAudio(VoiceAudioRequest request, String userEmail) {
+        String conversationId = request.getConversationId();
+        if (conversationId == null || conversationId.isBlank()) {
+            conversationId = UUID.randomUUID().toString();
+        }
+        if (isCloudWithoutKey()) {
+            return ChatResponse.builder()
+                    .message("La transcription audio directe nécessite une clé API Gemini configurée sur le serveur.")
+                    .conversationId(conversationId)
+                    .timestamp(Instant.now())
+                    .type(ChatResponse.ResponseType.ERROR)
+                    .build();
+        }
+
+        try {
+            String rawB64 = request.getAudioBase64().trim();
+            int commaIdx = rawB64.indexOf(',');
+            if (rawB64.startsWith("data:") && commaIdx > 0) {
+                rawB64 = rawB64.substring(commaIdx + 1).trim();
+            }
+
+            String cleanMime = (request.getMimeType() != null && !request.getMimeType().isBlank())
+                    ? request.getMimeType().split(";")[0].trim().toLowerCase()
+                    : "audio/webm";
+            if (!cleanMime.startsWith("audio/")) {
+                cleanMime = "audio/webm";
+            }
+
+            String transcript = transcribeAudioWithGemini(rawB64, cleanMime);
+            log.info("🎙️ Audio transcrit par Gemini [conv={}]: '{}'", conversationId, transcript);
+
+            if (transcript == null || transcript.isBlank() || "VIDE".equalsIgnoreCase(transcript.trim())) {
+                return ChatResponse.builder()
+                        .message("Je n'ai pas entendu de parole claire. Parlez un peu plus près du micro ou réessayez.")
+                        .conversationId(conversationId)
+                        .timestamp(Instant.now())
+                        .type(ChatResponse.ResponseType.TEXT)
+                        .data(Map.of("awaitingReply", true, "transcript", ""))
+                        .build();
+            }
+
+            ChatRequest chatReq = new ChatRequest();
+            chatReq.setMessage(transcript);
+            chatReq.setConversationId(conversationId);
+            ChatResponse resp = chat(chatReq, userEmail);
+
+            Map<String, Object> mergedData = new LinkedHashMap<>();
+            if (resp.getData() != null) mergedData.putAll(resp.getData());
+            mergedData.put("transcript", transcript);
+            resp.setData(mergedData);
+            return resp;
+        } catch (Exception e) {
+            log.error("Erreur traitement audio vocal Gemini: {}", e.getMessage(), e);
+            return ChatResponse.builder()
+                    .message("Désolé, je n'ai pas pu analyser l'audio. Réessayez ou tapez votre demande.")
+                    .conversationId(conversationId)
+                    .timestamp(Instant.now())
+                    .type(ChatResponse.ResponseType.ERROR)
+                    .build();
+        }
+    }
+
+    private String transcribeAudioWithGemini(String base64Audio, String mimeType) throws Exception {
+        String activeModel = (config.getModel() != null && !config.getModel().isBlank())
+                ? config.getModel()
+                : "gemini-3.5-flash-lite";
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/"
+                + activeModel + ":generateContent";
+
+        ObjectNode body = objectMapper.createObjectNode();
+        ArrayNode contents = objectMapper.createArrayNode();
+        ObjectNode userTurn = objectMapper.createObjectNode();
+        userTurn.put("role", "user");
+        ArrayNode parts = objectMapper.createArrayNode();
+
+        ObjectNode textPart = objectMapper.createObjectNode();
+        textPart.put("text",
+                "Transcris fidèlement en français ce que dit ce commerçant au Burkina Faso (contexte boutique : "
+                + "Quantis, FCFA, Orange Money, Wave, Moov Money, SONABEL, ONEA, ventes, crédits, dépenses, stock). "
+                + "Si l'audio ne contient aucune parole intelligible (silence ou bruit de fond uniquement), réponds exactement : VIDE. "
+                + "Sinon retourne UNIQUEMENT la phrase prononcée en français, sans guillemets, sans préfixe ni explication.");
+        parts.add(textPart);
+
+        ObjectNode audioPart = objectMapper.createObjectNode();
+        ObjectNode inlineData = objectMapper.createObjectNode();
+        inlineData.put("mime_type", mimeType);
+        inlineData.put("data", base64Audio);
+        audioPart.set("inline_data", inlineData);
+        parts.add(audioPart);
+
+        userTurn.set("parts", parts);
+        contents.add(userTurn);
+        body.set("contents", contents);
+
+        ObjectNode genConfig = objectMapper.createObjectNode();
+        genConfig.put("temperature", 0.0);
+        genConfig.put("maxOutputTokens", 256);
+        body.set("generationConfig", genConfig);
+
+        String responseJson;
+        try {
+            responseJson = httpPostWithHeader(url, body.toString(), "x-goog-api-key", config.getApiKey());
+        } catch (RuntimeException ex) {
+            if (ex.getMessage() != null && (ex.getMessage().contains("503") || ex.getMessage().contains("429") || ex.getMessage().contains("404"))
+                    && !"gemini-3-flash-preview".equals(activeModel)) {
+                url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent";
+                responseJson = httpPostWithHeader(url, body.toString(), "x-goog-api-key", config.getApiKey());
+            } else {
+                throw ex;
+            }
+        }
+
+        JsonNode root = objectMapper.readTree(responseJson);
+        String text = extractTextResponse(root);
+        if (text == null) return "";
+        return text.replaceAll("^[\"«»'\\s]+|[\"«»'\\s]+$", "").trim();
     }
 
     private String httpPost(String url, String jsonBody) throws Exception {

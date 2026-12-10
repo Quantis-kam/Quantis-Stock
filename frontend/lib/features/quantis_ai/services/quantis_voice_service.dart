@@ -50,6 +50,12 @@ class ActionStep {
 
 enum ActionStatus { running, success, error }
 
+class CapturedAudio {
+  final String base64;
+  final String mimeType;
+  const CapturedAudio({required this.base64, required this.mimeType});
+}
+
 /// Service Vocal Jarvis — Toujours prêt, activé par double clap ou push-to-talk
 class QuantisVoiceService {
   static final QuantisVoiceService _instance = QuantisVoiceService._internal();
@@ -71,6 +77,9 @@ class QuantisVoiceService {
 
   final _finalTranscriptController = StreamController<String>.broadcast();
   Stream<String> get finalTranscriptStream => _finalTranscriptController.stream;
+
+  final _audioCapturedController = StreamController<CapturedAudio>.broadcast();
+  Stream<CapturedAudio> get audioCapturedStream => _audioCapturedController.stream;
 
   final _audioLevelController = StreamController<double>.broadcast();
   Stream<double> get audioLevelStream => _audioLevelController.stream;
@@ -155,6 +164,11 @@ class QuantisVoiceService {
           },
           onFinalTranscript: (text) {
             _finalTranscriptController.add(text);
+          },
+          onAudioCaptured: (b64, mime) {
+            if (b64.isNotEmpty) {
+              _audioCapturedController.add(CapturedAudio(base64: b64, mimeType: mime));
+            }
           },
           onAudioLevel: (level) {
             _audioLevelController.add(level);
@@ -474,6 +488,7 @@ class QuantisVoiceService {
     _stateController.close();
     _partialTranscriptController.close();
     _finalTranscriptController.close();
+    _audioCapturedController.close();
     _audioLevelController.close();
     _wakeUpController.close();
     _speakWordController.close();

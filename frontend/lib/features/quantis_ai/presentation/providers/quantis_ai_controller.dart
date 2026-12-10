@@ -189,6 +189,89 @@ class QuantisAiNotifier extends StateNotifier<QuantisAiState> {
     }
   }
 
+  /// Envoie un enregistrement audio (Brave, Safari, Firefox, Chrome) pour transcription + exécution Gemini.
+  Future<(ChatUiMessage?, String)> sendVoiceAudio(
+    String audioBase64,
+    String mimeType,
+  ) async {
+    if (audioBase64.isEmpty || state.isLoading) return (null, '');
+
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final response = await QuantisAiService.sendVoiceAudio(
+        audioBase64,
+        mimeType,
+        conversationId: state.conversationId,
+      );
+
+      final transcript = response.data?['transcript']?.toString().trim() ?? '';
+      final isError = response.type == 'ERROR';
+
+      final actions = response.actions.map((act) {
+        final isSuccess = act['success'] == true || act['success'] == 'true';
+        return ActionPayload(
+          title: act['name']?.toString() ?? 'Action',
+          description: act['description']?.toString(),
+          status: isSuccess ? ActionStatus.success : ActionStatus.failed,
+        );
+      }).toList();
+
+      final assistantMsg = ChatUiMessage(
+        id: _uuid.v4(),
+        text: response.message,
+        sender: MessageSender.assistant,
+        timestamp: DateTime.now(),
+        isError: isError,
+        suggestions: response.suggestions,
+        actions: actions,
+        navigateModule: response.data?['navigateModule']?.toString(),
+        whatsappMessage: response.data?['whatsappMessage']?.toString(),
+        awaitingReply: response.data?['awaitingReply'] == true,
+        pendingSummary: response.data?['pendingSummary']?.toString(),
+        autoNavigate: response.data?['autoNavigate'] == true,
+        proofTitle: response.data?['proofTitle']?.toString(),
+        endConversation: response.data?['endConversation'] == true,
+      );
+
+      final updatedMsgs = [...state.messages];
+      if (transcript.isNotEmpty) {
+        updatedMsgs.add(ChatUiMessage(
+          id: _uuid.v4(),
+          text: transcript,
+          sender: MessageSender.user,
+          timestamp: DateTime.now(),
+        ));
+      }
+      updatedMsgs.add(assistantMsg);
+
+      state = state.copyWith(
+        messages: updatedMsgs,
+        isLoading: false,
+        conversationId: response.conversationId.isNotEmpty
+            ? response.conversationId
+            : state.conversationId,
+        currentSuggestions: response.suggestions.isNotEmpty
+            ? response.suggestions
+            : state.currentSuggestions,
+      );
+      return (assistantMsg, transcript);
+    } catch (e) {
+      final errMsg = ChatUiMessage(
+        id: _uuid.v4(),
+        text: 'Erreur lors de l\'envoi audio. Vérifiez votre connexion.',
+        sender: MessageSender.assistant,
+        timestamp: DateTime.now(),
+        isError: true,
+      );
+      state = state.copyWith(
+        messages: [...state.messages, errMsg],
+        isLoading: false,
+        error: e.toString(),
+      );
+      return (errMsg, '');
+    }
+  }
+
   Future<void> clearHistory() async {
     if (state.conversationId != null) {
       await QuantisAiService.clearConversation(state.conversationId!);

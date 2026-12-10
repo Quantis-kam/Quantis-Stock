@@ -626,19 +626,177 @@
   };
 
   // ═══════════════════════════════════════════
+  // AUDIO RECORDER FALLBACK (Brave, Firefox, Safari iOS, Edge & secours réseau Chrome)
+  // Enregistre l'audio micro via MediaRecorder + détection silence (VAD)
+  // et envoie l'audio directement à Gemini Audio natif !
+  // ═══════════════════════════════════════════
+  const AudioRecorderFallback = {
+    mediaRecorder: null,
+    chunks: [],
+    isRecording: false,
+    _startedAt: 0,
+    _hasSpeech: false,
+    _silenceSince: 0,
+    _idleTimer: null,
+    _mimeType: 'audio/webm',
+    _discardOnStop: false,
+
+    isAvailable: function() {
+      return typeof MediaRecorder !== 'undefined' &&
+             !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    },
+
+    _pickMimeType: function() {
+      const candidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+        'audio/ogg'
+      ];
+      for (let i = 0; i < candidates.length; i++) {
+        try {
+          if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+        } catch (_) {}
+      }
+      return '';
+    },
+
+    start: function(stream, callbacks) {
+      const self = this;
+      if (self.isRecording) self.stop(true);
+      self.chunks = [];
+      self._hasSpeech = false;
+      self._silenceSince = 0;
+      self._discardOnStop = false;
+      self._startedAt = Date.now();
+
+      try {
+        const mime = self._pickMimeType();
+        self._mimeType = mime || 'audio/webm';
+        self.mediaRecorder = mime
+          ? new MediaRecorder(stream, { mimeType: mime })
+          : new MediaRecorder(stream);
+
+        self.mediaRecorder.ondataavailable = function(e) {
+          if (e.data && e.data.size > 0) {
+            self.chunks.push(e.data);
+          }
+        };
+
+        self.mediaRecorder.onstop = function() {
+          self.isRecording = false;
+          self._clearIdleTimer();
+          AudioAnalyser.stop();
+          const duration = Date.now() - self._startedAt;
+          const chunksCopy = self.chunks.slice();
+          self.chunks = [];
+          const shouldDiscard = self._discardOnStop;
+          self._discardOnStop = false;
+
+          if (callbacks.onListenEnd) callbacks.onListenEnd();
+
+          if (shouldDiscard || chunksCopy.length === 0 || duration < 350) {
+            return;
+          }
+
+          const blob = new Blob(chunksCopy, { type: self._mimeType || 'audio/webm' });
+          if (blob.size < 600) return;
+
+          const reader = new FileReader();
+          reader.onloadend = function() {
+            const result = typeof reader.result === 'string' ? reader.result : '';
+            const idx = result.indexOf(',');
+            const base64 = idx >= 0 ? result.substring(idx + 1) : result;
+            const cleanMime = (self._mimeType || 'audio/webm').split(';')[0].trim();
+            if (base64 && callbacks.onAudioCaptured) {
+              callbacks.onAudioCaptured(base64, cleanMime);
+            }
+          };
+          reader.readAsDataURL(blob);
+        };
+
+        self.mediaRecorder.start(250);
+        self.isRecording = true;
+        if (callbacks.onListenStart) callbacks.onListenStart();
+
+        // Timeout 12s si aucune parole détectée
+        self._clearIdleTimer();
+        self._idleTimer = setTimeout(function() {
+          if (self.isRecording && !self._hasSpeech) {
+            console.log('[AudioRecorderFallback] Aucune parole depuis 12s -> veille.');
+            self._discardOnStop = true;
+            self.stop(true);
+            if (window.QuantisVoice && window.QuantisVoice.listeners && window.QuantisVoice.listeners.onSilenceTimeout) {
+              window.QuantisVoice.listeners.onSilenceTimeout();
+            }
+          }
+        }, 12000);
+      } catch (err) {
+        self.isRecording = false;
+        if (callbacks.onError) callbacks.onError(err.toString());
+      }
+    },
+
+    onAudioLevel: function(level, callbacks) {
+      if (!this.isRecording) return;
+      const now = Date.now();
+      // Détection d'activité vocale (VAD)
+      if (level > 0.032) {
+        if (!this._hasSpeech) {
+          this._hasSpeech = true;
+          this._clearIdleTimer();
+          if (callbacks && callbacks.onPartialTranscript) {
+            callbacks.onPartialTranscript('🎙️ Je vous entends…');
+          }
+        }
+        this._silenceSince = 0;
+      } else if (this._hasSpeech) {
+        if (this._silenceSince === 0) {
+          this._silenceSince = now;
+        } else if (now - this._silenceSince >= 1700 && (now - this._startedAt) >= 800) {
+          // 1.7s de silence après la phrase -> envoyer automatiquement à Gemini Audio !
+          console.log('[AudioRecorderFallback] Fin de phrase détectée -> envoi audio à Gemini.');
+          this.stop(false);
+        }
+      }
+    },
+
+    stop: function(discard) {
+      this._clearIdleTimer();
+      if (discard) this._discardOnStop = true;
+      if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+        try { this.mediaRecorder.stop(); } catch (_) {}
+      }
+      this.isRecording = false;
+    },
+
+    _clearIdleTimer: function() {
+      if (this._idleTimer) {
+        clearTimeout(this._idleTimer);
+        this._idleTimer = null;
+      }
+    }
+  };
+
+  // ═══════════════════════════════════════════
   // QUANTIS VOICE BRIDGE — API window.QuantisVoice
   // ═══════════════════════════════════════════
   window.QuantisVoice = {
     mode: 'standby',
+    _preferAudioFallback: false,
+    _activeFallbackMode: false,
     clapDetector: ClapDetector,
     recognizer: VoiceRecognizer,
+    recorderFallback: AudioRecorderFallback,
     synth: VoiceSynth,
     audioAnalyser: AudioAnalyser,
-    
+
     listeners: {
       onWakeUp: null,
       onPartialTranscript: null,
       onFinalTranscript: null,
+      onAudioCaptured: null,
       onAudioLevel: null,
       onListenStart: null,
       onListenEnd: null,
@@ -648,13 +806,74 @@
       onSilenceTimeout: null,
       onError: null
     },
-    
+
+    _shouldUseAudioFallback: function() {
+      if (this._preferAudioFallback) return true;
+      const hasSR = ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
+      if (!hasSR) return true;
+      // Brave bloque l'API SpeechRecognition de Google -> utiliser directement Gemini Audio !
+      const isBrave = (navigator.brave && typeof navigator.brave.isBrave === 'function') ||
+                      (navigator.userAgent && navigator.userAgent.indexOf('Brave') !== -1);
+      return isBrave;
+    },
+
     initJarvis: function() {
       // Écoute de réveil (double clap) désactivée pour ne jamais solliciter le micro automatiquement.
       VoiceSynth.init();
       return true;
     },
-    
+
+    _startAudioFallbackFlow: function() {
+      const self = this;
+      self._activeFallbackMode = true;
+      if (!AudioRecorderFallback.isAvailable()) {
+        if (self.listeners.onError) self.listeners.onError('SpeechRecognition non supporté');
+        return;
+      }
+
+      const fallbackCallbacks = {
+        onListenStart: function() {
+          if (self.listeners.onListenStart) self.listeners.onListenStart();
+        },
+        onPartialTranscript: function(text) {
+          if (self.listeners.onPartialTranscript) self.listeners.onPartialTranscript(text);
+        },
+        onAudioCaptured: function(base64, mimeType) {
+          if (self.listeners.onAudioCaptured) self.listeners.onAudioCaptured(base64, mimeType);
+        },
+        onListenEnd: function() {
+          if (self.listeners.onListenEnd) self.listeners.onListenEnd();
+        },
+        onError: function(err) {
+          if (self.listeners.onError) self.listeners.onError(err);
+        }
+      };
+
+      function startWithStream(stream) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!ClapDetector.audioContext) ClapDetector.audioContext = new AC();
+        if (ClapDetector.audioContext.state === 'suspended') {
+          ClapDetector.audioContext.resume();
+        }
+        ClapDetector.stream = stream;
+        AudioAnalyser.start(ClapDetector.audioContext, stream, function(level) {
+          if (self.listeners.onAudioLevel) self.listeners.onAudioLevel(level);
+          AudioRecorderFallback.onAudioLevel(level, fallbackCallbacks);
+        });
+        AudioRecorderFallback.start(stream, fallbackCallbacks);
+      }
+
+      if (ClapDetector.stream && ClapDetector.stream.active) {
+        startWithStream(ClapDetector.stream);
+      } else {
+        navigator.mediaDevices.getUserMedia({ audio: true })
+          .then(startWithStream)
+          .catch(function(err) {
+            if (self.listeners.onError) self.listeners.onError(err && err.name ? err.name : 'not-allowed');
+          });
+      }
+    },
+
     startListening: function(lang) {
       const self = this;
       // Toujours couper la synthèse vocale avant d'ouvrir le micro (zéro écho haut-parleur !)
@@ -662,26 +881,30 @@
         VoiceSynth.stop();
       }
       self.mode = 'active';
-      
-      // Débloquer AudioContext si suspendu
+      ClapDetector.pause();
+
+      // Mode Universel Gemini Audio (Brave, Firefox, Safari iOS, ou après erreur réseau Chrome)
+      if (self._shouldUseAudioFallback()) {
+        self._startAudioFallbackFlow();
+        return;
+      }
+
+      self._activeFallbackMode = false;
+
       if (ClapDetector.audioContext && ClapDetector.audioContext.state === 'suspended') {
         ClapDetector.audioContext.resume();
       }
-      
-      // Chime discret à l'activation
       if (ClapDetector.audioContext) {
         SoundFx.playWakeChime(ClapDetector.audioContext);
       }
-      
-      ClapDetector.pause();
-      
+
       function hookAnalyser(ctx, stream) {
         AudioAnalyser.start(ctx, stream, function(level) {
           if (self.listeners.onAudioLevel) self.listeners.onAudioLevel(level);
         });
       }
 
-      if (ClapDetector.audioContext && ClapDetector.stream) {
+      if (ClapDetector.audioContext && ClapDetector.stream && ClapDetector.stream.active) {
         hookAnalyser(ClapDetector.audioContext, ClapDetector.stream);
       } else if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
@@ -691,7 +914,7 @@
           hookAnalyser(ClapDetector.audioContext, stream);
         }).catch(function(_) {});
       }
-      
+
       VoiceRecognizer.start(lang || 'fr-FR', {
         onListenStart: function() {
           if (self.listeners.onListenStart) self.listeners.onListenStart();
@@ -703,15 +926,30 @@
           if (self.listeners.onFinalTranscript) self.listeners.onFinalTranscript(text);
         },
         onListenEnd: function() {
-          if (self.listeners.onListenEnd) self.listeners.onListenEnd();
+          if (!self._activeFallbackMode && self.listeners.onListenEnd) {
+            self.listeners.onListenEnd();
+          }
         },
         onError: function(err) {
+          // Si Google SpeechRecognition échoue (Brave, réseau, service bloqué),
+          // basculer SILENCIEUSEMENT et immédiatement vers Gemini Audio natif !
+          if ((err === 'network' || err === 'service-not-allowed' || err === 'SpeechRecognition non supporté') &&
+              AudioRecorderFallback.isAvailable()) {
+            console.log('[QuantisVoice] Bascule transparente vers MediaRecorder + Gemini Audio (' + err + ')');
+            self._preferAudioFallback = true;
+            VoiceRecognizer.stop();
+            self._startAudioFallbackFlow();
+            return;
+          }
           if (self.listeners.onError) self.listeners.onError(err);
         }
       });
     },
-    
+
     stopListening: function() {
+      if (this._activeFallbackMode || AudioRecorderFallback.isRecording) {
+        AudioRecorderFallback.stop(false);
+      }
       VoiceRecognizer.stop();
       AudioAnalyser.stop();
       this.mode = 'standby';
@@ -745,9 +983,9 @@
     
     isSupported: function() {
       const hasSpeech = 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window;
-      const hasSynthesis = 'speechSynthesis' in window;
+      const hasRecorder = AudioRecorderFallback.isAvailable();
       const hasMic = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-      return hasSpeech && hasSynthesis && hasMic;
+      return (hasSpeech || hasRecorder) && hasMic;
     },
     
     init: function() { return this.isSupported(); }
