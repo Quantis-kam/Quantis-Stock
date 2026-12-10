@@ -134,9 +134,17 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
       if (mounted) setState(() => _voiceErrorHint = err);
     });
 
-    // Ouvrir l'écoute micro dès l'apparition du dock
+    // Ouvrir l'écoute micro dès l'apparition du dock (si pas déjà démarré dans le geste clic)
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _voiceService.startListening();
+      if (!mounted) return;
+      if (_voiceService.state != VoiceState.listening &&
+          _voiceService.state != VoiceState.processing &&
+          _voiceService.state != VoiceState.speaking &&
+          _voiceService.state != VoiceState.error) {
+        _voiceService.startListening();
+      } else if (_voiceService.state == VoiceState.error && _voiceService.lastErrorMessage != null) {
+        setState(() => _voiceErrorHint = _voiceService.lastErrorMessage);
+      }
     });
   }
 
@@ -1017,6 +1025,9 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
       case VoiceState.error:
         return ('Micro en pause', const Color(0xFFD97706));
       case VoiceState.standby:
+        if (_voiceErrorHint != null) {
+          return ('Micro non autorisé — cliquez pour réessayer', const Color(0xFFD97706));
+        }
         return (_conversationActive ? 'Reprise du micro…' : 'Micro en veille — cliquez pour parler', const Color(0xFF64748B));
     }
   }

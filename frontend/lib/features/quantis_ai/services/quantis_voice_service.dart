@@ -133,10 +133,10 @@ class QuantisVoiceService {
 
   String _formatVoiceError(dynamic err) {
     final raw = (err?.toString() ?? '').toLowerCase();
-    if (raw.contains('not-allowed') || raw.contains('permission')) {
-      return 'Micro non autorisé dans le navigateur. Autorisez le micro ou utilisez les commandes rapides / le clavier.';
+    if (raw.contains('not-allowed') || raw.contains('notallowed') || raw.contains('permission')) {
+      return 'Micro bloqué par le navigateur/téléphone. Autorisez le Microphone dans les paramètres du site (icône cadenas en haut), puis appuyez sur le bouton micro.';
     }
-    if (raw.contains('audio-capture')) {
+    if (raw.contains('audio-capture') || raw.contains('notfound')) {
       return 'Aucun microphone détecté sur cet appareil. Utilisez les commandes rapides ou tapez votre demande.';
     }
     if (raw.contains('network')) {
@@ -144,6 +144,9 @@ class QuantisVoiceService {
     }
     if (raw.contains('non support')) {
       return 'La dictée vocale web nécessite Google Chrome ou Edge. Vous pouvez cliquer ou taper votre commande.';
+    }
+    if (raw.contains('trop court') || raw.contains('aucun son')) {
+      return err.toString();
     }
     return 'Micro indisponible ($err). Vous pouvez cliquer une commande ou taper ci-dessous.';
   }
@@ -250,6 +253,7 @@ class QuantisVoiceService {
   /// Démarre l'écoute vocale active (uniquement si le module IA Premium est activé)
   void startListening({String lang = 'fr-FR'}) {
     if (!AppConstants.isQuantisAiPremiumEnabled) return;
+    if (_state == VoiceState.listening) return;
     try {
       _lastErrorMessage = null;
       _ensureCallbacksBound();

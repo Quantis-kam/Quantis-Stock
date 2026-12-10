@@ -5,6 +5,7 @@ import 'quantis_ai_premium_view.dart';
 import 'quantis_chat_view.dart';
 import 'widgets/jarvis_voice_modal.dart';
 import '../services/quantis_copilot_bridge.dart';
+import '../services/quantis_voice_service.dart';
 
 /// Ouvre le panneau Quantis AI (ou l'offre Premium si l'abonnement IA n'est pas actif).
 Future<void> showQuantisAiChat(BuildContext context) {
@@ -81,6 +82,9 @@ Future<void> showJarvisVoice(BuildContext context) async {
   if (!AppConstants.isQuantisAiPremiumEnabled) {
     return showQuantisAiChat(context);
   }
+  // Démarrer l'écoute SYNCHRONEMENT dans le geste clic/tap utilisateur
+  // (indispensable sur Android Chrome / PWA / Safari iOS pour éviter NotAllowedError !)
+  QuantisVoiceService().startListening();
   if (QuantisCopilotBridge.instance.hasNavigator) {
     QuantisCopilotBridge.instance.openVoice();
     return;
