@@ -2,7 +2,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/quantis_theme.dart';
+import '../../comptabilite/presentation/comptabilite_screen.dart';
+import '../../documents/presentation/documents_screen.dart';
+import '../../produits/presentation/produits_screen.dart';
+import '../../stock/presentation/stock_screen.dart';
+import '../../tiers/presentation/debiteurs_screen.dart';
+import '../../tiers/presentation/fournisseurs_screen.dart';
 import 'providers/quantis_ai_controller.dart';
+import 'quantis_ai_launcher.dart';
+import '../services/quantis_copilot_bridge.dart';
 import '../services/quantis_voice_service.dart';
 import 'widgets/jarvis_voice_modal.dart';
 import 'widgets/quantis_chat_bubble.dart';
@@ -104,6 +112,44 @@ class _QuantisChatViewState extends ConsumerState<QuantisChatView> {
     _scrollToBottom();
   }
 
+  void _openRealModule(BuildContext context, String moduleKey) {
+    if (QuantisCopilotBridge.instance.hasNavigator) {
+      widget.onClose?.call();
+      QuantisCopilotBridge.instance.navigateTo(
+        moduleKey,
+        proofTitle: 'Ouvert depuis Quantis IA',
+      );
+      return;
+    }
+    Widget? screen;
+    switch (moduleKey) {
+      case 'credits':
+        screen = const DebiteursScreen();
+        break;
+      case 'factures':
+        screen = const DocumentsScreen();
+        break;
+      case 'fournisseurs':
+        screen = const FournisseursScreen();
+        break;
+      case 'caisse':
+        screen = const ComptabiliteScreen();
+        break;
+      case 'stock':
+        screen = const StockScreen();
+        break;
+      case 'produits':
+        screen = const ProduitsScreen();
+        break;
+      case 'dashboard':
+        widget.onClose?.call();
+        return;
+    }
+    if (screen != null) {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen!));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final aiState = ref.watch(quantisAiProvider);
@@ -140,6 +186,7 @@ class _QuantisChatViewState extends ConsumerState<QuantisChatView> {
                         final msg = aiState.messages[index];
                         return QuantisChatBubble(
                           message: msg,
+                          onOpenModule: (moduleKey) => _openRealModule(context, moduleKey),
                           onSuggestionSelected: (suggestion) {
                             ref
                                 .read(quantisAiProvider.notifier)
@@ -153,7 +200,8 @@ class _QuantisChatViewState extends ConsumerState<QuantisChatView> {
                     },
                   ),
           ),
-          if (aiState.currentSuggestions.isNotEmpty)
+          if (aiState.currentSuggestions.isNotEmpty &&
+              (aiState.messages.isEmpty || aiState.messages.last.suggestions.isEmpty))
             _buildSuggestionsBar(aiState.currentSuggestions),
           _buildInputBar(aiState.isLoading),
         ],
@@ -246,11 +294,14 @@ class _QuantisChatViewState extends ConsumerState<QuantisChatView> {
             ),
           ),
           const SizedBox(width: 6),
-          // Bouton Mode Vocal Jarvis
+          // Bouton Mode Vocal Secrétaire IA
           Tooltip(
-            message: 'Ouvrir le Mode Vocal Jarvis',
+            message: 'Passer en Mode Vocal flottant (micro direct)',
             child: InkWell(
-              onTap: () => JarvisVoiceModal.show(context),
+              onTap: () {
+                widget.onClose?.call();
+                showJarvisVoice(context);
+              },
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 padding: EdgeInsets.symmetric(horizontal: isCompact ? 8 : 10, vertical: 6),
@@ -265,13 +316,13 @@ class _QuantisChatViewState extends ConsumerState<QuantisChatView> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(
-                      Icons.graphic_eq_rounded,
+                      Icons.mic_rounded,
                       color: Color(0xFF00B4D8),
                       size: 18,
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      isCompact ? 'Jarvis' : 'Vocal Jarvis',
+                      isCompact ? 'Vocal' : 'Mode Vocal',
                       style: const TextStyle(
                         color: Color(0xFF0077B6),
                         fontSize: 12,

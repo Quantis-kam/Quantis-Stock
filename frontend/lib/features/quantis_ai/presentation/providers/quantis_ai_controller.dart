@@ -49,15 +49,16 @@ class QuantisAiNotifier extends StateNotifier<QuantisAiState> {
     // Initial greeting
     final welcomeMessage = ChatUiMessage(
       id: _uuid.v4(),
-      text: 'Bonjour ! Je suis **Quantis**, votre assistant expert en gestion de stock et logistique. 📦✨\n\n'
-          'Comment puis-je vous aider aujourd\'hui ? Je peux analyser vos stocks, vous alerter sur les ruptures, enregistrer des mouvements ou créer des produits.',
+      text: 'Bonjour ! Je suis **Quantis**, votre Secrétaire Vocal IA connecté en direct à vos registres. 🎙️✨\n\n'
+          'Parlez-moi ou tapez une commande simple : vente comptant ou à crédit, encaissement client, dépense de caisse, dettes fournisseurs ou bilan du jour — j\'enregistre tout directement dans vos vrais écrans !',
       sender: MessageSender.assistant,
       timestamp: DateTime.now(),
       suggestions: const [
-        '📊 Comment va mon stock aujourd\'hui ?',
+        '💳 Qui me doit combien ?',
+        '🏭 Je dois combien à qui ?',
+        '📊 Combien j\'ai gagné aujourd\'hui ?',
+        '💸 Dépense 5 000 carburant',
         '⚠️ Y a-t-il des ruptures de stock ?',
-        '💰 Quel est le chiffre d\'affaires du mois ?',
-        '📦 Rechercher un produit',
       ],
     );
 
@@ -117,6 +118,14 @@ class QuantisAiNotifier extends StateNotifier<QuantisAiState> {
             );
           }).toList();
 
+          final navModule = response.data?['navigateModule']?.toString();
+          final waMessage = response.data?['whatsappMessage']?.toString();
+          final awaitingReply = response.data?['awaitingReply'] == true;
+          final pendingSummary = response.data?['pendingSummary']?.toString();
+          final autoNavigate = response.data?['autoNavigate'] == true;
+          final proofTitle = response.data?['proofTitle']?.toString();
+          final endConversation = response.data?['endConversation'] == true;
+
           finalAssistantMsg = ChatUiMessage(
             id: _uuid.v4(),
             text: response.message,
@@ -125,6 +134,13 @@ class QuantisAiNotifier extends StateNotifier<QuantisAiState> {
             isError: isError,
             suggestions: response.suggestions,
             actions: actions,
+            navigateModule: navModule,
+            whatsappMessage: waMessage,
+            awaitingReply: awaitingReply,
+            pendingSummary: pendingSummary,
+            autoNavigate: autoNavigate,
+            proofTitle: proofTitle,
+            endConversation: endConversation,
           );
 
           state = state.copyWith(

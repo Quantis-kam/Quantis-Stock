@@ -247,8 +247,10 @@
     isListening: false,
     _autoRestart: false,
     _silenceTimer: null,
+    _idleTimer: null,
     _currentAccumulatedText: '',
     SILENCE_TIMEOUT: 1800,  // 1.8s de silence après avoir parlé -> validation auto !
+    IDLE_TIMEOUT: 12000,    // 12s sans aucune parole -> mise en veille douce du micro
     
     start: function(lang, callbacks) {
       const self = this;
@@ -271,6 +273,7 @@
       
       self.recognition.onstart = function() {
         self.isListening = true;
+        self._startIdleTimer();
         if (callbacks.onListenStart) callbacks.onListenStart();
 
         // Détection Brave : avertir l'utilisateur si aucun résultat ne parvient à cause du blocage Brave
@@ -308,6 +311,7 @@
         const fullCurrentText = (self._currentAccumulatedText + ' ' + interim).trim();
         
         if (fullCurrentText.length > 0) {
+          self._clearIdleTimer();
           if (callbacks.onPartialTranscript) {
             callbacks.onPartialTranscript(fullCurrentText);
           }
@@ -321,6 +325,10 @@
         if (event.error === 'no-speech' || event.error === 'aborted') {
           return;
         }
+        // Stopper la boucle de redémarrage auto sur erreur fatale (permission micro refusée, réseau, etc.)
+        self._autoRestart = false;
+        self.isListening = false;
+        self._clearSilenceTimer();
         if (callbacks.onError) callbacks.onError(event.error);
       };
       
@@ -374,11 +382,34 @@
     stop: function() {
       this._autoRestart = false;
       this._clearSilenceTimer();
+      this._clearIdleTimer();
       this._flushFinal();
       if (this.recognition) {
         try { this.recognition.stop(); } catch(e) {}
       }
       this.isListening = false;
+    },
+
+    _startIdleTimer: function() {
+      const self = this;
+      self._clearIdleTimer();
+      self._idleTimer = setTimeout(function() {
+        if (self.isListening && !self._currentAccumulatedText) {
+          console.log('[VoiceRecognizer] Aucune parole depuis 12s -> mise en veille.');
+          self._autoRestart = false;
+          self.stop();
+          if (window.QuantisVoice && window.QuantisVoice.listeners && window.QuantisVoice.listeners.onSilenceTimeout) {
+            window.QuantisVoice.listeners.onSilenceTimeout();
+          }
+        }
+      }, self.IDLE_TIMEOUT);
+    },
+
+    _clearIdleTimer: function() {
+      if (this._idleTimer) {
+        clearTimeout(this._idleTimer);
+        this._idleTimer = null;
+      }
     },
     
     _resetSilenceTimer: function(currentText) {
@@ -446,61 +477,148 @@
     
     speak: function(text, callbacks) {
       const self = this;
-      if (!('speechSynthesis' in window)) return;
-      
+      if (!('speechSynthesis' in window)) {
+        if (callbacks && callbacks.onEnd) callbacks.onEnd();
+        return;
+      }
+
+      // Couper immédiatement le micro avant de parler pour éviter l'écho des haut-parleurs !
+      if (VoiceRecognizer.isListening) {
+        VoiceRecognizer.stop();
+      }
+      AudioAnalyser.stop();
+
       try {
         if (window.speechSynthesis.paused) {
           window.speechSynthesis.resume();
         }
       } catch(_) {}
-      
+
+      if (self._watchdogTimer) {
+        clearTimeout(self._watchdogTimer);
+        self._watchdogTimer = null;
+      }
+      if (self._pollInterval) {
+        clearInterval(self._pollInterval);
+        self._pollInterval = null;
+      }
+      if (self._endDelayTimer) {
+        clearTimeout(self._endDelayTimer);
+        self._endDelayTimer = null;
+      }
+
       window.speechSynthesis.cancel();
-      if (!text || text.trim() === '') return;
-      
+      if (!text || text.trim() === '') {
+        if (callbacks && callbacks.onEnd) callbacks.onEnd();
+        return;
+      }
+
       let clean = text
         .replace(/[*#_`~>|]/g, ' ')
         .replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1')
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ')
+        .replace(/(\d{1,3}(?:[\s\u00A0\u202F]\d{3})+)(?:[.,]00)?\s*(?:F\s*CFA|FCFA|XOF|F\b)/gi, function(_, num) {
+          return num.replace(/[\s\u00A0\u202F]/g, '') + ' francs CFA';
+        })
+        .replace(/(\d{1,3}(?:[\s\u00A0\u202F]\d{3})+)/g, function(num) {
+          return num.replace(/[\s\u00A0\u202F]/g, '');
+        })
+        .replace(/\b(?:F\s*CFA|FCFA|XOF)\b/gi, 'francs CFA')
         .replace(/\n+/g, '. ')
         .replace(/\s+/g, ' ')
         .trim();
-      
+
       const utterance = new SpeechSynthesisUtterance(clean);
       utterance.lang = 'fr-FR';
-      utterance.rate = 1.05;
+      utterance.rate = 1.08;
       utterance.pitch = 1.0;
-      
+
       if (self._selectedVoice) {
         utterance.voice = self._selectedVoice;
       }
-      
-      utterance.onstart = function() {
+
+      let startedNotified = false;
+      let endedNotified = false;
+      function notifyStart() {
+        if (startedNotified) return;
+        startedNotified = true;
         self.isSpeaking = true;
         if (callbacks && callbacks.onStart) callbacks.onStart();
-      };
-      
+      }
+      function notifyEnd() {
+        if (endedNotified) return;
+        endedNotified = true;
+        if (self._watchdogTimer) {
+          clearTimeout(self._watchdogTimer);
+          self._watchdogTimer = null;
+        }
+        if (self._pollInterval) {
+          clearInterval(self._pollInterval);
+          self._pollInterval = null;
+        }
+        // Garde anti-écho de 450ms pour laisser le son des haut-parleurs s'éteindre complètement
+        self._endDelayTimer = setTimeout(function() {
+          self.isSpeaking = false;
+          if (callbacks && callbacks.onEnd) callbacks.onEnd();
+        }, 450);
+      }
+
+      utterance.onstart = notifyStart;
+
       utterance.onboundary = function(event) {
         if (event.name === 'word' && callbacks && callbacks.onWord) {
           const word = clean.substring(event.charIndex, event.charIndex + (event.charLength || 6));
           callbacks.onWord(word, event.charIndex, clean.length);
         }
       };
-      
-      utterance.onend = function() {
-        self.isSpeaking = false;
-        if (callbacks && callbacks.onEnd) callbacks.onEnd();
-      };
-      
-      utterance.onerror = function() {
-        self.isSpeaking = false;
-        if (callbacks && callbacks.onEnd) callbacks.onEnd();
-      };
-      
+
+      utterance.onend = notifyEnd;
+      utterance.onerror = notifyEnd;
+
+      // Signaler immédiatement l'état speaking pour bloquer tout redémarrage prématuré du micro
+      const startedAt = Date.now();
+      notifyStart();
       self.currentUtterance = utterance;
       window.speechSynthesis.speak(utterance);
+
+      // Polling fiable toutes les 250ms : garantit que onSpeakEnd se déclenche TOUJOURS
+      // même sur Chrome Linux/Android quand utterance.onend est parfois omis par le navigateur !
+      self._pollInterval = setInterval(function() {
+        if (endedNotified) {
+          clearInterval(self._pollInterval);
+          self._pollInterval = null;
+          return;
+        }
+        const elapsed = Date.now() - startedAt;
+        if (elapsed > 700 && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+          notifyEnd();
+        }
+      }, 250);
+
+      // Watchdog max de sécurité
+      const maxDurationMs = Math.min(22000, Math.max(3500, clean.length * 85));
+      self._watchdogTimer = setTimeout(function() {
+        if (!endedNotified) {
+          try { window.speechSynthesis.cancel(); } catch(_) {}
+          notifyEnd();
+        }
+      }, maxDurationMs);
     },
-    
+
     stop: function() {
       this.isSpeaking = false;
+      if (this._watchdogTimer) {
+        clearTimeout(this._watchdogTimer);
+        this._watchdogTimer = null;
+      }
+      if (this._pollInterval) {
+        clearInterval(this._pollInterval);
+        this._pollInterval = null;
+      }
+      if (this._endDelayTimer) {
+        clearTimeout(this._endDelayTimer);
+        this._endDelayTimer = null;
+      }
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -539,6 +657,10 @@
     
     startListening: function(lang) {
       const self = this;
+      // Toujours couper la synthèse vocale avant d'ouvrir le micro (zéro écho haut-parleur !)
+      if (VoiceSynth.isSpeaking) {
+        VoiceSynth.stop();
+      }
       self.mode = 'active';
       
       // Débloquer AudioContext si suspendu

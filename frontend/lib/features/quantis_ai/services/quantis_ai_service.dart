@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../../../core/network/api_client.dart';
 
 /// Type d'événement émis par le stream SSE.
@@ -62,11 +63,23 @@ class QuantisAiService {
     }
   }
 
-  /// Écoute en streaming SSE les étapes d'exécution et la réponse finale de Quantis.
+  /// Écoute en streaming SSE (mobile/desktop) ou appel direct propre (Web — évite le double appel Dio Web).
   static Stream<ChatStreamEvent> chatStream(
     String message, {
     String? conversationId,
   }) async* {
+    if (kIsWeb) {
+      yield const ChatStreamEvent.step(
+        step: 'thinking',
+        label: 'Quantis analyse et exécute votre demande…',
+        icon: '🧠',
+      );
+      final res = await chat(message, conversationId: conversationId);
+      yield ChatStreamEvent.complete(res);
+      return;
+    }
+
+    bool completed = false;
     try {
       final response = await ApiClient.instance.post<ResponseBody>(
         '/quantis/chat-stream',
@@ -108,8 +121,10 @@ class QuantisAiService {
                   icon: json['icon']?.toString(),
                 );
               } else if (currentEvent == 'complete') {
+                completed = true;
                 yield ChatStreamEvent.complete(QuantisResponse.fromJson(json));
               } else if (currentEvent == 'error') {
+                completed = true;
                 yield ChatStreamEvent.error(json['error']?.toString() ?? 'Erreur SSE');
               }
             } catch (_) {}
@@ -125,33 +140,24 @@ class QuantisAiService {
         }
       }
 
-      if (buffer.isNotEmpty) {
+      if (!completed && buffer.isNotEmpty) {
         try {
           final json = jsonDecode(buffer.toString()) as Map<String, dynamic>;
           if (currentEvent == 'complete') {
+            completed = true;
             yield ChatStreamEvent.complete(QuantisResponse.fromJson(json));
           }
         } catch (_) {}
       }
     } catch (_) {
-      // Fallback résilient : étapes simulées puis chat synchrone
-      yield const ChatStreamEvent.step(
-        step: 'thinking',
-        label: 'Quantis analyse votre demande...',
-        icon: '🧠',
-      );
+      if (completed) return;
+      // Fallback résilient uniquement si le stream n'a rien renvoyé
       yield const ChatStreamEvent.step(
         step: 'processing',
-        label: 'Exécution en cours...',
+        label: 'Exécution en cours…',
         icon: '⚙️',
       );
-
       final fallbackRes = await chat(message, conversationId: conversationId);
-      yield const ChatStreamEvent.step(
-        step: 'done',
-        label: 'Action terminée',
-        icon: '✅',
-      );
       yield ChatStreamEvent.complete(fallbackRes);
     }
   }
@@ -185,6 +191,95 @@ class QuantisAiService {
     try {
       await ApiClient.instance.delete('/quantis/chat/$conversationId');
     } catch (_) {}
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // V2 — BILAN DU JOUR WHATSAPP, INVENTAIRE ÉCLAIR 5 PRODUITS, SCAN FACTURE IA
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// Récupère le bilan du jour en temps réel (ventes, bénéfice net estimé, alertes anti-vol, texte WhatsApp).
+  static Future<Map<String, dynamic>> getDailyBrief() async {
+    final response = await ApiClient.instance.get('/quantis/daily-brief');
+    final body = response.data;
+    if (body is Map && body['data'] is Map) {
+      return Map<String, dynamic>.from(body['data'] as Map);
+    }
+    return Map<String, dynamic>.from(body as Map);
+  }
+
+  /// Tire 5 produits aléatoires du dépôt actif pour l'Inventaire Éclair du soir.
+  static Future<Map<String, dynamic>> getFlashInventory() async {
+    final response = await ApiClient.instance.get('/quantis/flash-inventory');
+    final body = response.data;
+    if (body is Map && body['data'] is Map) {
+      return Map<String, dynamic>.from(body['data'] as Map);
+    }
+    return Map<String, dynamic>.from(body as Map);
+  }
+
+  /// Valide l'Inventaire Éclair 5 produits et retourne les écarts + message alerte WhatsApp.
+  static Future<Map<String, dynamic>> applyFlashInventory({
+    int? depotId,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    final response = await ApiClient.instance.post(
+      '/quantis/flash-inventory/apply',
+      data: {
+        if (depotId != null) 'depotId': depotId,
+        'items': items,
+      },
+    );
+    final body = response.data;
+    if (body is Map && body['data'] is Map) {
+      return Map<String, dynamic>.from(body['data'] as Map);
+    }
+    return Map<String, dynamic>.from(body as Map);
+  }
+
+  /// Envoie une photo de facture fournisseur (base64) à Gemini Vision pour extraction automatique.
+  static Future<Map<String, dynamic>> scanSupplierInvoice({
+    required String imageBase64,
+    String mimeType = 'image/jpeg',
+  }) async {
+    final response = await ApiClient.instance.post(
+      '/quantis/scan-invoice',
+      data: {
+        'imageBase64': imageBase64,
+        'mimeType': mimeType,
+      },
+    );
+    final body = response.data;
+    if (body is Map && body['data'] is Map) {
+      return Map<String, dynamic>.from(body['data'] as Map);
+    }
+    return Map<String, dynamic>.from(body as Map);
+  }
+
+  /// Applique les articles scannés en entrées de stock réelles (+ dette fournisseur optionnelle).
+  static Future<Map<String, dynamic>> applyScannedInvoice({
+    String? fournisseurNom,
+    String? fournisseurTelephone,
+    String? numeroDocument,
+    int? depotId,
+    bool enregistrerDette = true,
+    required List<Map<String, dynamic>> lignes,
+  }) async {
+    final response = await ApiClient.instance.post(
+      '/quantis/scan-invoice/apply',
+      data: {
+        if (fournisseurNom != null) 'fournisseurNom': fournisseurNom,
+        if (fournisseurTelephone != null) 'fournisseurTelephone': fournisseurTelephone,
+        if (numeroDocument != null) 'numeroDocument': numeroDocument,
+        if (depotId != null) 'depotId': depotId,
+        'enregistrerDette': enregistrerDette,
+        'lignes': lignes,
+      },
+    );
+    final body = response.data;
+    if (body is Map && body['data'] is Map) {
+      return Map<String, dynamic>.from(body['data'] as Map);
+    }
+    return Map<String, dynamic>.from(body as Map);
   }
 }
 

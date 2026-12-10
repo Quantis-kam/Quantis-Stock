@@ -2,18 +2,42 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/quantis_theme.dart';
+import '../../../../core/utils/whatsapp_share_helper.dart';
 import '../models/chat_ui_message.dart';
 import '../../services/quantis_voice_service.dart';
 
 class QuantisChatBubble extends StatelessWidget {
   final ChatUiMessage message;
   final Function(String suggestion)? onSuggestionSelected;
+  final Function(String moduleKey)? onOpenModule;
 
   const QuantisChatBubble({
     super.key,
     required this.message,
     this.onSuggestionSelected,
+    this.onOpenModule,
   });
+
+  String _moduleButtonLabel(String key) {
+    switch (key) {
+      case 'credits':
+        return 'Vérifier dans Crédits & Débiteurs';
+      case 'factures':
+        return 'Voir la facture dans Factures';
+      case 'fournisseurs':
+        return 'Vérifier dans Fournisseurs';
+      case 'caisse':
+        return 'Voir dans Journal de Caisse';
+      case 'stock':
+        return 'Vérifier dans Stock';
+      case 'produits':
+        return 'Voir dans Catalogue Articles';
+      case 'dashboard':
+        return 'Voir le Tableau de bord';
+      default:
+        return 'Voir dans l\'application';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +143,70 @@ class QuantisChatBubble extends StatelessWidget {
                         ),
                       if (!isUser) const SizedBox(height: 6),
                       _buildFormattedContent(isUser),
+                      if (!isUser &&
+                          (message.navigateModule != null ||
+                              (message.whatsappMessage != null &&
+                                  message.whatsappMessage!.isNotEmpty))) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            if (message.navigateModule != null &&
+                                onOpenModule != null)
+                              ElevatedButton.icon(
+                                onPressed: () =>
+                                    onOpenModule!(message.navigateModule!),
+                                icon: const Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 14),
+                                label: Text(
+                                  _moduleButtonLabel(message.navigateModule!),
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: QuantisColors.royalBlue,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 8),
+                                  minimumSize: const Size(0, 34),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                              ),
+                            if (message.whatsappMessage != null &&
+                                message.whatsappMessage!.isNotEmpty)
+                              ElevatedButton.icon(
+                                onPressed: () {
+                                  WhatsappShareHelper.sendDirectMessage(
+                                    phone: '',
+                                    message: message.whatsappMessage!,
+                                  );
+                                },
+                                icon: const Icon(Icons.share_rounded, size: 14),
+                                label: const Text(
+                                  'Envoyer sur WhatsApp',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF25D366),
+                                  foregroundColor: const Color(0xFF091442),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 8),
+                                  minimumSize: const Size(0, 34),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 6),
                       Row(
                         mainAxisSize: MainAxisSize.min,

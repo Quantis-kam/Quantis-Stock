@@ -2,24 +2,37 @@ package com.quantis.stock.ai;
 
 import com.quantis.stock.ai.dto.ChatRequest;
 import com.quantis.stock.ai.dto.ChatResponse;
+import com.quantis.stock.ai.dto.FlashInventoryApplyRequest;
+import com.quantis.stock.ai.dto.InvoiceScanApplyRequest;
+import com.quantis.stock.ai.dto.InvoiceScanRequest;
+import com.quantis.stock.dto.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 /**
- * Contrôleur REST pour l'assistant Quantis AI.
- *
- * Endpoints :
- * - POST /quantis/chat         — Envoyer un message à Quantis
- * - DELETE /quantis/chat/{id}  — Effacer une conversation
- * - GET  /quantis/suggestions  — Obtenir des suggestions contextuelles
- * - GET  /quantis/status       — Vérifier le statut de l'IA
+ * Contrôleur REST V2 pour Quantis AI :
+ * - POST /quantis/chat                 — Dialogue & actions vocales IA
+ * - POST /quantis/chat-stream          — Streaming SSE temps réel (avec contexte sécurité propagé)
+ * - DELETE /quantis/chat/{id}          — Effacer une conversation
+ * - GET  /quantis/suggestions          — Suggestions terrain
+ * - GET  /quantis/status               — Statut du moteur IA
+ * - GET  /quantis/daily-brief          — Bilan du jour, bénéfice net estimé, alertes anti-vol & WhatsApp
+ * - GET  /quantis/flash-inventory      — Tirage aléatoire 5 produits (Inventaire Éclair)
+ * - POST /quantis/flash-inventory/apply — Applique l'inventaire éclair + génère alerte écart WhatsApp
+ * - POST /quantis/scan-invoice         — Scanner IA d'une photo de facture fournisseur
+ * - POST /quantis/scan-invoice/apply   — Applique les articles scannés en stock + dette fournisseur
  */
 @Slf4j
 @RestController
@@ -28,115 +41,106 @@ import java.util.Map;
 public class QuantisAiController {
 
     private final QuantisAiService aiService;
+    private final QuantisAssistantFeaturesService featuresService;
     private final QuantisAiConfig aiConfig;
 
-    /**
-     * Envoie un message à l'assistant Quantis et reçoit une réponse.
-     */
     @PostMapping("/chat")
     public ResponseEntity<ChatResponse> chat(
             @Valid @RequestBody ChatRequest request,
             Authentication authentication) {
-
         String userEmail = authentication.getName();
-        log.info("Chat Quantis — User: {}, Message: {}", userEmail,
-                request.getMessage().substring(0, Math.min(50, request.getMessage().length())));
-
         ChatResponse response = aiService.chat(request, userEmail);
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Endpoint SSE pour streamer les étapes d'exécution et de réflexion en temps réel.
-     */
-    @PostMapping(value = "/chat-stream", produces = org.springframework.http.MediaType.TEXT_EVENT_STREAM_VALUE)
-    public org.springframework.web.servlet.mvc.method.annotation.SseEmitter chatStream(
+    @PostMapping(value = "/chat-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter chatStream(
             @Valid @RequestBody ChatRequest request,
             Authentication authentication) {
 
         String userEmail = authentication.getName();
-        org.springframework.web.servlet.mvc.method.annotation.SseEmitter emitter = 
-                new org.springframework.web.servlet.mvc.method.annotation.SseEmitter(60_000L);
+        SecurityContext capturedContext = SecurityContextHolder.getContext();
+        SseEmitter emitter = new SseEmitter(60_000L);
 
-        java.util.concurrent.CompletableFuture.runAsync(() -> {
+        CompletableFuture.runAsync(() -> {
+            SecurityContextHolder.setContext(capturedContext);
             try {
-                // 1. Étape d'analyse initiale
-                emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event()
+                emitter.send(SseEmitter.event()
                         .name("step")
                         .data(Map.of("step", "thinking", "label", "Quantis analyse votre demande...", "icon", "🧠")));
 
-                // 2. Détection visuelle de l'outil pour feedback immédiat dans le HUD
                 String msg = request.getMessage().toLowerCase();
-                if (msg.contains("stock") || msg.contains("ajoute") || msg.contains("reapprovisionnement") || msg.contains("réapprovisionnement")) {
-                    emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event()
+                if (msg.contains("crédit") || msg.contains("credit") || msg.contains("doit") || msg.contains("débiteur")) {
+                    emitter.send(SseEmitter.event()
                             .name("step")
-                            .data(Map.of("step", "tool_call", "label", "Mise à jour des stocks en base...", "icon", "📦")));
-                } else if (msg.contains("rupture") || msg.contains("alerte")) {
-                    emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event()
+                            .data(Map.of("step", "tool_call", "label", "Vérification des créances et comptes...", "icon", "💳")));
+                } else if (msg.contains("dépense") || msg.contains("depense") || msg.contains("caisse") || msg.contains("carburant")) {
+                    emitter.send(SseEmitter.event()
                             .name("step")
-                            .data(Map.of("step", "tool_call", "label", "Recherche des produits sous seuil critique...", "icon", "⚠️")));
-                } else if (msg.contains("vente") || msg.contains("chiffre") || msg.contains("ca") || msg.contains("patrimoine")) {
-                    emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event()
+                            .data(Map.of("step", "tool_call", "label", "Mise à jour du Journal de Caisse...", "icon", "💵")));
+                } else if (msg.contains("vendu") || msg.contains("vente") || msg.contains("a pris")) {
+                    emitter.send(SseEmitter.event()
                             .name("step")
-                            .data(Map.of("step", "tool_call", "label", "Consolidation des données financières...", "icon", "💰")));
+                            .data(Map.of("step", "tool_call", "label", "Enregistrement vente, facture & stock...", "icon", "🧾")));
+                } else if (msg.contains("stock") || msg.contains("rupture") || msg.contains("ajoute")) {
+                    emitter.send(SseEmitter.event()
+                            .name("step")
+                            .data(Map.of("step", "tool_call", "label", "Synchronisation de votre stock...", "icon", "📦")));
+                } else {
+                    emitter.send(SseEmitter.event()
+                            .name("step")
+                            .data(Map.of("step", "tool_call", "label", "Consultation en direct de vos données...", "icon", "📊")));
                 }
 
-                // 3. Exécution métier complète
                 ChatResponse response = aiService.chat(request, userEmail);
 
-                // 4. Notification de succès et résultat
-                emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event()
+                boolean awaitingReply = response.getData() != null
+                        && Boolean.TRUE.equals(response.getData().get("awaitingReply"));
+                emitter.send(SseEmitter.event()
                         .name("step")
-                        .data(Map.of("step", "tool_result", "label", "Action terminée avec succès", "icon", "✅")));
-
-                // 5. Réponse finale pour synthèse vocale et affichage
-                emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event()
+                        .data(Map.of(
+                                "step", "tool_result",
+                                "label", awaitingReply ? "Question posée pour finaliser..." : "Action terminée avec succès",
+                                "icon", awaitingReply ? "💬" : "✅"
+                        )));
+                emitter.send(SseEmitter.event()
                         .name("complete")
                         .data(response));
-
                 emitter.complete();
             } catch (Exception e) {
                 log.error("Erreur streaming SSE Quantis: {}", e.getMessage(), e);
                 try {
-                    emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event()
+                    emitter.send(SseEmitter.event()
                             .name("error")
-                            .data(Map.of("error", e.getMessage())));
+                            .data(Map.of("error", e.getMessage() != null ? e.getMessage() : "Erreur serveur")));
                 } catch (Exception ignored) {}
                 emitter.completeWithError(e);
+            } finally {
+                SecurityContextHolder.clearContext();
             }
         });
 
         return emitter;
     }
 
-    /**
-     * Efface l'historique d'une conversation.
-     */
     @DeleteMapping("/chat/{conversationId}")
-    public ResponseEntity<Map<String, String>> clearConversation(
-            @PathVariable String conversationId) {
+    public ResponseEntity<Map<String, String>> clearConversation(@PathVariable String conversationId) {
         aiService.clearConversation(conversationId);
         return ResponseEntity.ok(Map.of("status", "cleared", "conversationId", conversationId));
     }
 
-    /**
-     * Retourne les suggestions initiales pour le widget de chat.
-     */
     @GetMapping("/suggestions")
     public ResponseEntity<List<String>> getSuggestions() {
         return ResponseEntity.ok(List.of(
-            "📊 Comment va mon stock aujourd'hui ?",
-            "⚠️ Y a-t-il des produits en rupture ?",
-            "💰 Quel est le chiffre d'affaires ce mois-ci ?",
-            "📦 Rechercher un produit",
-            "➕ Ajouter un nouveau produit",
-            "📈 Voir les ventes de l'année"
+            "💳 Qui me doit combien ?",
+            "🏭 Je dois combien à qui ?",
+            "📊 Combien j'ai gagné aujourd'hui ?",
+            "💸 Dépense 5 000 carburant",
+            "⚠️ Produits en rupture de stock",
+            "💰 Valeur de mon patrimoine net"
         ));
     }
 
-    /**
-     * Vérifie le statut de l'assistant IA.
-     */
     @GetMapping("/status")
     public ResponseEntity<Map<String, Object>> getStatus() {
         return ResponseEntity.ok(Map.of(
@@ -144,7 +148,46 @@ public class QuantisAiController {
             "provider", aiConfig.getProvider(),
             "model", aiConfig.getModel(),
             "assistantName", aiConfig.getAssistantName(),
-            "hasApiKey", !aiConfig.getApiKey().isBlank()
+            "hasApiKey", aiConfig.getApiKey() != null && !aiConfig.getApiKey().isBlank()
         ));
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // NOUVEAUX ENDPOINTS V2 : BILAN PATRON, INVENTAIRE ÉCLAIR, SCAN FACTURE
+    // ═════════════════════════════════════════════════════════════════════════
+
+    @GetMapping("/daily-brief")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getDailyBrief(Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success(featuresService.getDailyBrief(authentication.getName())));
+    }
+
+    @GetMapping("/flash-inventory")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getFlashInventory(Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success(featuresService.getFlashInventory(authentication.getName())));
+    }
+
+    @PostMapping("/flash-inventory/apply")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> applyFlashInventory(
+            @Valid @RequestBody FlashInventoryApplyRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Inventaire éclair enregistré",
+                featuresService.applyFlashInventory(request, authentication.getName())));
+    }
+
+    @PostMapping("/scan-invoice")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> scanInvoice(
+            @Valid @RequestBody InvoiceScanRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success(featuresService.scanSupplierInvoice(request, authentication.getName())));
+    }
+
+    @PostMapping("/scan-invoice/apply")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> applyScannedInvoice(
+            @Valid @RequestBody InvoiceScanApplyRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Facture fournisseur intégrée au stock",
+                featuresService.applyScannedInvoice(request, authentication.getName())));
     }
 }

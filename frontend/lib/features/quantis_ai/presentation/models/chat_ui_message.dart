@@ -24,6 +24,13 @@ class ChatUiMessage {
   final bool isError;
   final List<String> suggestions;
   final List<ActionPayload> actions;
+  final String? navigateModule;
+  final String? whatsappMessage;
+  final bool awaitingReply;
+  final String? pendingSummary;
+  final bool autoNavigate;
+  final String? proofTitle;
+  final bool endConversation;
 
   ChatUiMessage({
     required this.id,
@@ -33,6 +40,13 @@ class ChatUiMessage {
     this.isError = false,
     this.suggestions = const [],
     this.actions = const [],
+    this.navigateModule,
+    this.whatsappMessage,
+    this.awaitingReply = false,
+    this.pendingSummary,
+    this.autoNavigate = false,
+    this.proofTitle,
+    this.endConversation = false,
   });
 
   ChatUiMessage copyWith({
@@ -43,6 +57,13 @@ class ChatUiMessage {
     bool? isError,
     List<String>? suggestions,
     List<ActionPayload>? actions,
+    String? navigateModule,
+    String? whatsappMessage,
+    bool? awaitingReply,
+    String? pendingSummary,
+    bool? autoNavigate,
+    String? proofTitle,
+    bool? endConversation,
   }) {
     return ChatUiMessage(
       id: id ?? this.id,
@@ -52,6 +73,13 @@ class ChatUiMessage {
       isError: isError ?? this.isError,
       suggestions: suggestions ?? this.suggestions,
       actions: actions ?? this.actions,
+      navigateModule: navigateModule ?? this.navigateModule,
+      whatsappMessage: whatsappMessage ?? this.whatsappMessage,
+      awaitingReply: awaitingReply ?? this.awaitingReply,
+      pendingSummary: pendingSummary ?? this.pendingSummary,
+      autoNavigate: autoNavigate ?? this.autoNavigate,
+      proofTitle: proofTitle ?? this.proofTitle,
+      endConversation: endConversation ?? this.endConversation,
     );
   }
 }

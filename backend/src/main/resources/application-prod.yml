@@ -37,6 +37,7 @@ app:
 quantis:
   ai:
     provider: ${QUANTIS_AI_PROVIDER:gemini}
+    model: ${QUANTIS_AI_MODEL:gemini-3.5-flash-lite}
 
 # Logging
 logging:

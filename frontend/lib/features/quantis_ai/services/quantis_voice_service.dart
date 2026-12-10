@@ -56,9 +56,11 @@ class QuantisVoiceService {
   factory QuantisVoiceService() => _instance;
   QuantisVoiceService._internal();
 
-  bool _initialized = false;
+  bool _callbacksBound = false;
   VoiceState _state = VoiceState.standby;
   VoiceState get state => _state;
+  String? _lastErrorMessage;
+  String? get lastErrorMessage => _lastErrorMessage;
 
   // Streams publics
   final _stateController = StreamController<VoiceState>.broadcast();
@@ -85,6 +87,9 @@ class QuantisVoiceService {
   final _silenceController = StreamController<void>.broadcast();
   Stream<void> get silenceStream => _silenceController.stream;
 
+  final _errorController = StreamController<String>.broadcast();
+  Stream<String> get errorStream => _errorController.stream;
+
   // État interne
   bool _isMuted = false;
   bool get isMuted => _isMuted;
@@ -107,8 +112,31 @@ class QuantisVoiceService {
   /// Écoute de réveil en arrière-plan désactivée pour éviter toute demande
   /// intempestive d'autorisation micro.
   void initJarvisMode() {
-    _initialized = true;
+    _ensureCallbacksBound();
     _setState(VoiceState.standby);
+  }
+
+  void _ensureCallbacksBound() {
+    if (_callbacksBound) return;
+    _setupCallbacks();
+    _callbacksBound = true;
+  }
+
+  String _formatVoiceError(dynamic err) {
+    final raw = (err?.toString() ?? '').toLowerCase();
+    if (raw.contains('not-allowed') || raw.contains('permission')) {
+      return 'Micro non autorisé dans le navigateur. Autorisez le micro ou utilisez les commandes rapides / le clavier.';
+    }
+    if (raw.contains('audio-capture')) {
+      return 'Aucun microphone détecté sur cet appareil. Utilisez les commandes rapides ou tapez votre demande.';
+    }
+    if (raw.contains('network')) {
+      return 'Reconnaissance vocale Chrome temporairement indisponible hors-ligne. Tapez ou cliquez une commande ci-dessous.';
+    }
+    if (raw.contains('non support')) {
+      return 'La dictée vocale web nécessite Google Chrome ou Edge. Vous pouvez cliquer ou taper votre commande.';
+    }
+    return 'Micro indisponible ($err). Vous pouvez cliquer une commande ou taper ci-dessous.';
   }
 
   void _setupCallbacks() {
@@ -157,8 +185,10 @@ class QuantisVoiceService {
           },
           onError: (err) {
             debugPrint('[QuantisVoice] Erreur: $err');
+            _lastErrorMessage = _formatVoiceError(err);
+            _errorController.add(_lastErrorMessage!);
             _setState(VoiceState.error);
-            Future.delayed(const Duration(seconds: 2), () {
+            Future.delayed(const Duration(seconds: 3), () {
               if (_state == VoiceState.error) {
                 _setState(VoiceState.standby);
               }
@@ -191,8 +221,10 @@ class QuantisVoiceService {
       };
       native.onError = (err) {
         debugPrint('[QuantisVoice] Erreur native: $err');
+        _lastErrorMessage = _formatVoiceError(err);
+        _errorController.add(_lastErrorMessage!);
         _setState(VoiceState.error);
-        Future.delayed(const Duration(seconds: 2), () {
+        Future.delayed(const Duration(seconds: 3), () {
           if (_state == VoiceState.error) {
             _setState(VoiceState.standby);
           }
@@ -205,15 +237,17 @@ class QuantisVoiceService {
   void startListening({String lang = 'fr-FR'}) {
     if (!AppConstants.isQuantisAiPremiumEnabled) return;
     try {
-      if (!_initialized) {
-        _setupCallbacks();
-        _initialized = true;
-      }
+      _lastErrorMessage = null;
+      _ensureCallbacksBound();
       stopSpeaking();
       if (kIsWeb) {
         if (VoiceBridge.isSupported) {
           VoiceBridge.startListening(lang);
           _setState(VoiceState.listening);
+        } else {
+          _lastErrorMessage = 'Pont vocal web non détecté. Actualisez la page (Ctrl+Shift+R) ou tapez votre commande.';
+          _errorController.add(_lastErrorMessage!);
+          _setState(VoiceState.error);
         }
       } else {
         QuantisVoiceNativeService().startListening(lang: lang == 'fr-FR' ? 'fr_FR' : lang);
@@ -221,6 +255,8 @@ class QuantisVoiceService {
       }
     } catch (e) {
       debugPrint('[QuantisVoice] startListening error: $e');
+      _lastErrorMessage = _formatVoiceError(e);
+      _errorController.add(_lastErrorMessage!);
       _setState(VoiceState.error);
     }
   }
@@ -248,20 +284,139 @@ class QuantisVoiceService {
     _setState(VoiceState.processing);
   }
 
-  /// Fait parler Quantis
+  /// Fait parler Quantis (avec normalisation phonétique française des montants en FCFA)
   void speak(String text) {
     if (_isMuted) return;
     try {
+      _ensureCallbacksBound();
+      final spoken = formatForFrenchSpeech(text);
+      if (spoken.isEmpty) return;
       if (kIsWeb) {
         if (VoiceBridge.isSupported) {
-          VoiceBridge.speak(text);
+          VoiceBridge.speak(spoken);
         }
       } else {
-        QuantisVoiceNativeService().speak(text);
+        QuantisVoiceNativeService().speak(spoken);
       }
     } catch (e) {
       debugPrint('[QuantisVoice] speak error: $e');
     }
+  }
+
+  /// Convertit proprement les sommes en FCFA et grands nombres pour une prononciation
+  /// française naturelle (ex: "200 000 FCFA" -> "deux cent mille francs CFA").
+  static String formatForFrenchSpeech(String raw) {
+    if (raw.trim().isEmpty) return '';
+    String text = raw
+        .replaceAll(RegExp(r'[*#_`~>|]'), ' ')
+        .replaceAll(RegExp(r'\[([^\]]+)\]\([^)]+\)'), r'$1')
+        .replaceAll('×', ' fois ')
+        .replaceAll('•', ', ')
+        .replaceAll('—', ', ');
+
+    // 1. Montants avec devise (ex: "200 000 FCFA", "14 500,00 F CFA", "5 000 F", "25000.00 FCFA")
+    final currencyRegex = RegExp(
+      r'(?<![+\d])(\d{1,3}(?:[\s\u00A0\u202F]\d{3})+|\d+)(?:[.,]00)?\s*(?:F\s*CFA|FCFA|XOF|francs?\s*CFA|francs?|F(?=\b|[^a-zA-ZÀ-ÿ]))',
+      caseSensitive: false,
+    );
+    text = text.replaceAllMapped(currencyRegex, (m) {
+      final digits = m.group(1)!.replaceAll(RegExp(r'[\s\u00A0\u202F]'), '');
+      final n = int.tryParse(digits);
+      if (n == null || n > 999999999) {
+        return '$digits francs CFA';
+      }
+      return '${_intToFrenchWords(n)} francs CFA';
+    });
+
+    // 2. Autres grands nombres séparés par des espaces de milliers (ex: "1 500 sacs", sans toucher aux téléphones 70 44 12 88)
+    final groupedNumberRegex = RegExp(r'(?<![+\d])(\d{1,3}(?:[\s\u00A0\u202F]\d{3})+)(?:[.,]00)?(?!\d)');
+    text = text.replaceAllMapped(groupedNumberRegex, (m) {
+      final digits = m.group(1)!.replaceAll(RegExp(r'[\s\u00A0\u202F]'), '');
+      final n = int.tryParse(digits);
+      if (n == null || n > 999999999) return digits;
+      return _intToFrenchWords(n);
+    });
+
+    // 3. Abréviations restantes
+    text = text
+        .replaceAll(RegExp(r'\bF\s*CFA\b|\bFCFA\b|\bXOF\b', caseSensitive: false), 'francs CFA')
+        .replaceAll(RegExp(r'\bHT\b'), 'hors taxes')
+        .replaceAll(RegExp(r'\bTTC\b'), 'toutes taxes comprises')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    return text;
+  }
+
+  static String _intToFrenchWords(int n) {
+    if (n == 0) return 'zéro';
+    if (n < 0) return 'moins ${_intToFrenchWords(-n)}';
+
+    final parts = <String>[];
+    final millions = n ~/ 1000000;
+    final remMillions = n % 1000000;
+    if (millions > 0) {
+      parts.add(millions == 1 ? 'un million' : '${_under1000ToFrench(millions)} millions');
+    }
+
+    final thousands = remMillions ~/ 1000;
+    final remThousands = remMillions % 1000;
+    if (thousands > 0) {
+      parts.add(thousands == 1 ? 'mille' : '${_under1000ToFrench(thousands, beforeMille: true)} mille');
+    }
+
+    if (remThousands > 0) {
+      parts.add(_under1000ToFrench(remThousands));
+    }
+    return parts.join(' ');
+  }
+
+  static String _under1000ToFrench(int n, {bool beforeMille = false}) {
+    const units = [
+      '', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf',
+      'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize',
+      'dix-sept', 'dix-huit', 'dix-neuf',
+    ];
+    const tens = ['', '', 'vingt', 'trente', 'quarante', 'cinquante', 'soixante'];
+
+    final parts = <String>[];
+    final hundreds = n ~/ 100;
+    final rem = n % 100;
+
+    if (hundreds > 0) {
+      if (hundreds == 1) {
+        parts.add('cent');
+      } else {
+        parts.add('${units[hundreds]} ${(rem == 0 && !beforeMille) ? 'cents' : 'cent'}');
+      }
+    }
+
+    if (rem > 0) {
+      if (rem < 20) {
+        parts.add(units[rem]);
+      } else if (rem < 70) {
+        final t = rem ~/ 10;
+        final u = rem % 10;
+        if (u == 0) {
+          parts.add(tens[t]);
+        } else if (u == 1) {
+          parts.add('${tens[t]}-et-un');
+        } else {
+          parts.add('${tens[t]}-${units[u]}');
+        }
+      } else if (rem < 80) {
+        final u = rem - 60;
+        parts.add(u == 11 ? 'soixante-et-onze' : 'soixante-${units[u]}');
+      } else {
+        final u = rem - 80;
+        if (u == 0) {
+          parts.add(beforeMille ? 'quatre-vingt' : 'quatre-vingts');
+        } else {
+          parts.add('quatre-vingt-${units[u]}');
+        }
+      }
+    }
+    return parts.join(' ');
   }
 
   /// Arrête la parole
@@ -324,5 +479,6 @@ class QuantisVoiceService {
     _speakWordController.close();
     _actionStepController.close();
     _silenceController.close();
+    _errorController.close();
   }
 }

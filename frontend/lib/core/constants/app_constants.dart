@@ -139,10 +139,8 @@ class AppConstants {
   static const int seuilAlerteDefault = 10;
   static const int pageSize = 20;
 
-  /// Active l'accès au module Quantis AI (réservé aux abonnements Premium).
-  /// Quand `false`, tous les points d'entrée IA affichent l'offre Premium
-  /// et aucune écoute micro / reconnaissance vocale n'est initialisée.
-  static const bool isQuantisAiPremiumEnabled = false;
+  /// Active l'accès au module Quantis AI V2 (Secrétaire Vocal, Scanner Facture, Bilan WhatsApp).
+  static const bool isQuantisAiPremiumEnabled = true;
 
   /// Contact commercial Quantis pour les créations d'entreprises & support.
   static const String supportWhatsAppPhone = '22665189261';

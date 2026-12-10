@@ -70,9 +70,9 @@ app:
 quantis:
   ai:
     enabled: true
-    provider: ${QUANTIS_AI_PROVIDER:ollama}
+    provider: ${QUANTIS_AI_PROVIDER:gemini}
     api-key: ${QUANTIS_AI_API_KEY:}
-    model: ${QUANTIS_AI_MODEL:gemini-2.0-flash}
+    model: ${QUANTIS_AI_MODEL:gemini-3.5-flash-lite}
     ollama-host: ${QUANTIS_AI_OLLAMA_HOST:http://localhost:11434}
     ollama-model: ${QUANTIS_AI_OLLAMA_MODEL:qwen3:8b}
     openjarvis-host: ${QUANTIS_AI_OPENJARVIS_HOST:http://localhost:8000}

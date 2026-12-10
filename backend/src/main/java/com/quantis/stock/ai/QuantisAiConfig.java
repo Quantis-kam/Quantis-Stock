@@ -26,7 +26,7 @@ public class QuantisAiConfig {
     private String apiKey = "";
 
     /** Modèle à utiliser */
-    private String model = "gemini-2.0-flash";
+    private String model = "gemini-3.5-flash-lite";
 
     /** URL de base pour Ollama (mode local) */
     private String ollamaHost = "http://localhost:11434";

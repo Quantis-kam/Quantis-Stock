@@ -4,9 +4,10 @@ import '../../../core/theme/quantis_theme.dart';
 import 'quantis_ai_premium_view.dart';
 import 'quantis_chat_view.dart';
 import 'widgets/jarvis_voice_modal.dart';
+import '../services/quantis_copilot_bridge.dart';
 
 /// Ouvre le panneau Quantis AI (ou l'offre Premium si l'abonnement IA n'est pas actif).
-void showQuantisAiChat(BuildContext context) {
+Future<void> showQuantisAiChat(BuildContext context) {
   final isWide = MediaQuery.of(context).size.width >= 800;
 
   Widget buildContent(BuildContext ctx) {
@@ -21,7 +22,7 @@ void showQuantisAiChat(BuildContext context) {
   }
 
   if (isWide) {
-    showDialog(
+    return showDialog<void>(
       context: context,
       barrierColor: Colors.black45,
       builder: (ctx) => Dialog(
@@ -53,7 +54,7 @@ void showQuantisAiChat(BuildContext context) {
       ),
     );
   } else {
-    showModalBottomSheet(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -75,13 +76,16 @@ void showQuantisAiChat(BuildContext context) {
   }
 }
 
-/// Ouvre le mode vocal si l'offre Premium IA est active, sinon affiche la page Premium.
-void showJarvisVoice(BuildContext context) {
+/// Ouvre le Copilote Vocal Flottant V2 (sans masquer les vrais écrans ERP).
+Future<void> showJarvisVoice(BuildContext context) async {
   if (!AppConstants.isQuantisAiPremiumEnabled) {
-    showQuantisAiChat(context);
+    return showQuantisAiChat(context);
+  }
+  if (QuantisCopilotBridge.instance.hasNavigator) {
+    QuantisCopilotBridge.instance.openVoice();
     return;
   }
-  JarvisVoiceModal.show(context);
+  return JarvisVoiceModal.show(context);
 }
 
 /// Bouton flottant pour lancer Quantis AI depuis n'importe quel écran (sans écoute micro).

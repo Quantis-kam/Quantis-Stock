@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/quantis_theme.dart';
 import '../../../core/utils/permission_helper.dart';
+import '../../../core/utils/whatsapp_share_helper.dart';
 import '../../comptabilite/presentation/session_caisse_dialog.dart';
 import '../../core/presentation/command_palette_dialog.dart';
 import '../../tiers/presentation/debiteurs_screen.dart';
@@ -12,6 +15,11 @@ import '../../documents/presentation/documents_screen.dart';
 import '../../auth/presentation/change_password_dialog.dart';
 import '../../comptabilite/presentation/comptabilite_screen.dart';
 import '../../reports/presentation/exports_screen.dart';
+import '../../quantis_ai/presentation/quantis_ai_launcher.dart';
+import '../../quantis_ai/presentation/flash_inventory_screen.dart';
+import '../../quantis_ai/presentation/invoice_scanner_screen.dart';
+import '../../quantis_ai/services/quantis_ai_service.dart';
+import '../../quantis_ai/services/quantis_copilot_bridge.dart';
 
 /// Tableau de bord axé sur les ACTIONS rapides par rôle + Synthèse du Patrimoine d'Entreprise.
 class ActionDashboardScreen extends StatefulWidget {
@@ -28,9 +36,11 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
 
   Map<String, dynamic>? _activeSession;
   Map<String, dynamic>? _patrimoine;
+  Map<String, dynamic>? _dailyBrief;
   bool _loading = true;
   bool _loadFailed = false;
   String _userRole = 'ADMIN';
+  final _fcfaFmt = NumberFormat('#,##0', 'fr_FR');
 
   @override
   void initState() {
@@ -63,21 +73,27 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
     try {
       final sessionFuture = _api.get('/caisses/session-active');
       final patrimoineFuture = _api.get('/dashboard/patrimoine');
+      final briefFuture = QuantisAiService.getDailyBrief();
 
       final results = await Future.wait([
         sessionFuture.catchError((_) => null as dynamic),
         patrimoineFuture.catchError((_) => null as dynamic),
+        briefFuture.catchError((_) => <String, dynamic>{}),
       ]);
 
       if (mounted) {
         setState(() {
           final dynamic res0 = results[0];
           final dynamic res1 = results[1];
+          final dynamic res2 = results[2];
           if (res0 != null) {
             _activeSession = res0.data?['data'] as Map<String, dynamic>?;
           }
           if (res1 != null) {
             _patrimoine = res1.data?['data'] as Map<String, dynamic>?;
+          }
+          if (res2 is Map<String, dynamic> && res2.isNotEmpty) {
+            _dailyBrief = res2;
           }
           _loadFailed = res0 == null && res1 == null && _patrimoine == null;
           _loading = false;
@@ -124,6 +140,26 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
+      floatingActionButton: PermissionHelper.canAccessAi
+          ? ValueListenableBuilder<bool>(
+              valueListenable: QuantisCopilotBridge.instance.isVoiceOpen,
+              builder: (context, isVoiceOpen, _) {
+                if (isVoiceOpen) return const SizedBox.shrink();
+                return FloatingActionButton.extended(
+                  onPressed: () => showJarvisVoice(context),
+                  backgroundColor: const Color(0xFF091442),
+                  foregroundColor: QuantisColors.luxuryGold,
+                  elevation: 6,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(30),
+                    side: const BorderSide(color: QuantisColors.luxuryGold, width: 1.5),
+                  ),
+                  icon: const Icon(Icons.mic_rounded),
+                  label: const Text('Parler à Quantis', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                );
+              },
+            )
+          : null,
       appBar: AppBar(
         title: Row(
           children: [
@@ -258,6 +294,10 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
                   ),
                 ),
               ],
+              const SizedBox(height: 20),
+
+              // HUB V2 — SECRÉTAIRE VOCAL IA, SCANNER FACTURE, ANTI-VOL & BILAN WHATSAPP
+              _buildSecretaireHubV2(),
               const SizedBox(height: 24),
 
               // SYNTHÈSE DU PATRIMOINE D'ENTREPRISE (NAFA STOCK REFERENCE)
@@ -300,8 +340,354 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
               // Status Session Caisse Widget
               if (PermissionHelper.hasPermission('JOURNAL_CAISSE') || PermissionHelper.hasPermission('PAIEMENT_CLIENT'))
                 _buildCaisseStatusCard(),
+              const SizedBox(height: 76),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSecretaireHubV2() {
+    final ventesJour = (_dailyBrief?['ventesJour'] is num) ? (_dailyBrief!['ventesJour'] as num).toDouble() : 0.0;
+    final beneficeJour = (_dailyBrief?['beneficeNetEstime'] is num) ? (_dailyBrief!['beneficeNetEstime'] as num).toDouble() : 0.0;
+    final depensesJour = (_dailyBrief?['depensesJour'] is num) ? (_dailyBrief!['depensesJour'] as num).toDouble() : 0.0;
+    final nbAlertesSensibles = (_dailyBrief?['nbAlertesSensibles'] is num) ? (_dailyBrief!['nbAlertesSensibles'] as num).toInt() : 0;
+    final recentActions = (_dailyBrief?['dernieresActions'] as List? ?? []).take(3).toList();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: QuantisColors.luxuryGold.withValues(alpha: 0.55), width: 1.4),
+        boxShadow: [
+          BoxShadow(
+            color: QuantisColors.royalBlue.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xFF091442), QuantisColors.royalBlue]),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.auto_awesome_rounded, color: QuantisColors.luxuryGold, size: 20),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'SECRÉTAIRE IA & CONTRÔLE DU JOUR',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF091442), letterSpacing: 0.4),
+                    ),
+                    Text(
+                      'Zéro saisie : parlez, scannez une facture ou contrôlez votre boutique',
+                      style: TextStyle(fontSize: 11.5, color: QuantisColors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // 4 chiffres vitaux d'aujourd'hui
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final crossCount = constraints.maxWidth > 620 ? 4 : 2;
+              return GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: crossCount,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+                childAspectRatio: constraints.maxWidth > 620 ? 2.5 : 2.3,
+                children: [
+                  _miniTodayStat('Ventes aujourd\'hui', '${_fcfaFmt.format(ventesJour.round())} F', QuantisColors.royalBlue, const Color(0xFFEEF2FF)),
+                  _miniTodayStat(
+                    'Bénéfice net estimé',
+                    '${beneficeJour >= 0 ? "+" : ""}${_fcfaFmt.format(beneficeJour.round())} F',
+                    beneficeJour >= 0 ? const Color(0xFF15803D) : QuantisColors.error,
+                    beneficeJour >= 0 ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2),
+                  ),
+                  _miniTodayStat('Dépenses jour', '${_fcfaFmt.format(depensesJour.round())} F', const Color(0xFFB45309), const Color(0xFFFFFBEB)),
+                  _miniTodayStat(
+                    'Alertes Anti-Vol',
+                    nbAlertesSensibles > 0 ? '$nbAlertesSensibles alerte(s) ⚠️' : 'RAS ✓',
+                    nbAlertesSensibles > 0 ? QuantisColors.error : const Color(0xFF15803D),
+                    nbAlertesSensibles > 0 ? const Color(0xFFFEF2F2) : const Color(0xFFF0FDF4),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 14),
+
+          // 4 boutons V2 magiques en 1 tap
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isCompact = constraints.maxWidth < 560;
+              return GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: isCompact ? 2 : 4,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: isCompact ? 2.1 : 2.25,
+                children: [
+                  _v2ActionTile(
+                    icon: Icons.mic_rounded,
+                    title: 'Parler à Quantis',
+                    sub: 'Micro direct : vente, crédit',
+                    bg: const Color(0xFF091442),
+                    fg: Colors.white,
+                    accent: QuantisColors.luxuryGold,
+                    onTap: () => showJarvisVoice(context).then((_) {
+                      if (mounted) _loadDashboardData();
+                    }),
+                  ),
+                  _v2ActionTile(
+                    icon: Icons.document_scanner_rounded,
+                    title: 'Scanner Facture',
+                    sub: 'Photo → Stock & Dette',
+                    bg: const Color(0xFFEEF2FF),
+                    fg: QuantisColors.royalBlue,
+                    accent: QuantisColors.royalBlue,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const InvoiceScannerScreen()),
+                    ).then((_) => _loadDashboardData()),
+                  ),
+                  _v2ActionTile(
+                    icon: Icons.shield_rounded,
+                    title: 'Inventaire 5 Prod.',
+                    sub: 'Anti-vol en 2 min',
+                    bg: const Color(0xFFFFFBEB),
+                    fg: const Color(0xFF92400E),
+                    accent: const Color(0xFFD97706),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const FlashInventoryScreen()),
+                    ).then((_) => _loadDashboardData()),
+                  ),
+                  _v2ActionTile(
+                    icon: Icons.share_rounded,
+                    title: 'Bilan WhatsApp',
+                    sub: 'Résumé du soir 1 clic',
+                    bg: const Color(0xFFECFDF5),
+                    fg: const Color(0xFF065F46),
+                    accent: const Color(0xFF16A34A),
+                    onTap: _showWhatsAppBriefSheet,
+                  ),
+                ],
+              );
+            },
+          ),
+
+          if (recentActions.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Divider(height: 1),
+            const SizedBox(height: 10),
+            const Text(
+              'DERNIÈRES ACTIONS TRACÉES',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: QuantisColors.textMuted, letterSpacing: 0.7),
+            ),
+            const SizedBox(height: 6),
+            ...recentActions.map((raw) {
+              final m = Map<String, dynamic>.from(raw as Map);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: QuantisColors.royalBlue.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        m['heure']?.toString() ?? '',
+                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: QuantisColors.royalBlue),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${m['utilisateur'] ?? ''} — ${m['details'] ?? m['action'] ?? ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: QuantisColors.textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _miniTodayStat(String label, String value, Color fg, Color bg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: fg.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: fg.withValues(alpha: 0.85), fontWeight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: fg)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _v2ActionTile({
+    required IconData icon,
+    required String title,
+    required String sub,
+    required Color bg,
+    required Color fg,
+    required Color accent,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(13),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(13),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: accent.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: accent, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: fg)),
+                    Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: fg.withValues(alpha: 0.75))),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showWhatsAppBriefSheet() async {
+    Map<String, dynamic>? brief = _dailyBrief;
+    if (brief == null) {
+      try {
+        brief = await QuantisAiService.getDailyBrief();
+        if (mounted) setState(() => _dailyBrief = brief);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    final message = brief?['whatsappMessage']?.toString() ?? 'Bilan indisponible pour le moment.';
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.chat_rounded, color: Color(0xFF25D366)),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('Bilan du Soir prêt pour WhatsApp', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                ),
+                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(maxHeight: 280),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFECE5DD),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFF25D366).withValues(alpha: 0.5)),
+              ),
+              child: SingleChildScrollView(
+                child: SelectableText(message, style: const TextStyle(fontSize: 13, height: 1.4)),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: message));
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Bilan copié dans le presse-papiers !')),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: const Text('Copier'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      WhatsappShareHelper.sendDirectMessage(phone: '', message: message);
+                    },
+                    icon: const Icon(Icons.send_rounded, size: 18),
+                    label: const Text('Envoyer sur WhatsApp'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF25D366),
+                      foregroundColor: const Color(0xFF091442),
+                      textStyle: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

@@ -30,6 +30,8 @@ import 'features/auth/presentation/audit_logs_screen.dart';
 import 'features/auth/presentation/change_password_dialog.dart';
 import 'features/auth/presentation/pin_lock_screen.dart';
 import 'features/quantis_ai/presentation/quantis_ai_launcher.dart';
+import 'features/quantis_ai/presentation/widgets/quantis_voice_dock.dart';
+import 'features/quantis_ai/services/quantis_copilot_bridge.dart';
 import 'features/produits/presentation/produits_screen.dart';
 import 'features/admin/presentation/platform_admin_portal.dart';
 
@@ -324,72 +326,136 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
+  int _pageRefreshVersion = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    QuantisCopilotBridge.instance.registerNavigator(_navigateByModuleKey);
+  }
+
+  @override
+  void dispose() {
+    QuantisCopilotBridge.instance.unregisterNavigator();
+    super.dispose();
+  }
+
+  void _navigateByModuleKey(String moduleKey, {String? proofTitle, String? proofDetail}) {
+    if (!mounted) return;
+    // Revenir au shell principal si un écran secondaire était empilé
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+
+    final isWide = MediaQuery.of(context).size.width >= 800;
+    final items = isWide ? _desktopItems : _mobileItems;
+    final matchIdx = items.indexWhere((it) => it.moduleKey == moduleKey);
+
+    if (matchIdx >= 0) {
+      setState(() {
+        _currentIndex = matchIdx;
+        _pageRefreshVersion++;
+      });
+      return;
+    }
+
+    // Sur mobile, si le module (ex: fournisseurs, produits, clients) n'est pas dans les 6 onglets du bas,
+    // ouvrir directement la vraie page !
+    Widget? fallbackScreen;
+    switch (moduleKey) {
+      case 'fournisseurs':
+        fallbackScreen = const FournisseursScreen();
+        break;
+      case 'produits':
+        fallbackScreen = const ProduitsScreen();
+        break;
+      case 'clients':
+        fallbackScreen = const ClientsScreen();
+        break;
+      case 'credits':
+        fallbackScreen = const DebiteursScreen();
+        break;
+      case 'factures':
+        fallbackScreen = const DocumentsScreen();
+        break;
+      case 'caisse':
+        fallbackScreen = const ComptabiliteScreen();
+        break;
+      case 'stock':
+        fallbackScreen = const StockScreen();
+        break;
+    }
+    if (fallbackScreen != null) {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => fallbackScreen!));
+    }
+  }
 
   List<_NavItem> get _desktopItems {
     return [
       if (PermissionHelper.canViewDashboard)
-        _NavItem(Icons.insights_outlined, Icons.insights, 'Tableau de bord', ActionDashboardScreen(onNavigate: _onNavigateToModule)),
+        _NavItem(Icons.insights_outlined, Icons.insights, 'Tableau de bord', ActionDashboardScreen(onNavigate: _onNavigateToModule), moduleKey: 'dashboard'),
       if (PermissionHelper.canAccessAi)
         _NavItem(
           Icons.auto_awesome_outlined,
           Icons.auto_awesome,
           'Quantis AI',
           const QuantisAiScreen(),
-          isPremium: true,
+          isPremium: false,
+          moduleKey: 'ai',
         ),
       if (PermissionHelper.canAccessPos)
-        _NavItem(Icons.point_of_sale_outlined, Icons.point_of_sale, 'Caisse POS', const PosScreen()),
+        _NavItem(Icons.point_of_sale_outlined, Icons.point_of_sale, 'Caisse POS', const PosScreen(), moduleKey: 'pos'),
       if (PermissionHelper.canAccessDocuments)
-        _NavItem(Icons.receipt_long_outlined, Icons.receipt_long, 'Factures & Commandes', const DocumentsScreen()),
+        _NavItem(Icons.receipt_long_outlined, Icons.receipt_long, 'Factures & Commandes', const DocumentsScreen(), moduleKey: 'factures'),
       if (PermissionHelper.canAccessDebiteurs)
-        _NavItem(Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Crédits & Créances', const DebiteursScreen()),
+        _NavItem(Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Crédits & Créances', const DebiteursScreen(), moduleKey: 'credits'),
       if (PermissionHelper.canAccessProduits)
-        _NavItem(Icons.category_outlined, Icons.category, 'Articles & Produits', const ProduitsScreen()),
+        _NavItem(Icons.category_outlined, Icons.category, 'Articles & Produits', const ProduitsScreen(), moduleKey: 'produits'),
       if (PermissionHelper.canAccessClients)
-        _NavItem(Icons.people_alt_outlined, Icons.people, 'Clients', const ClientsScreen()),
+        _NavItem(Icons.people_alt_outlined, Icons.people, 'Clients', const ClientsScreen(), moduleKey: 'clients'),
       if (PermissionHelper.canAccessStock)
-        _NavItem(Icons.inventory_2_outlined, Icons.inventory_2, 'Stock', const StockScreen()),
+        _NavItem(Icons.inventory_2_outlined, Icons.inventory_2, 'Stock', const StockScreen(), moduleKey: 'stock'),
       if (PermissionHelper.canAccessArretStock)
-        _NavItem(Icons.camera_alt_outlined, Icons.camera_alt, 'Arrêts Stock', const ArretStockScreen()),
+        _NavItem(Icons.camera_alt_outlined, Icons.camera_alt, 'Arrêts Stock', const ArretStockScreen(), moduleKey: 'arrets'),
       if (PermissionHelper.canAccessAchats)
-        _NavItem(Icons.shopping_cart_outlined, Icons.shopping_cart, 'Achats', const AchatsScreen()),
+        _NavItem(Icons.shopping_cart_outlined, Icons.shopping_cart, 'Achats', const AchatsScreen(), moduleKey: 'achats'),
       if (PermissionHelper.canAccessFournisseurs)
-        _NavItem(Icons.business_outlined, Icons.business, 'Fournisseurs', const FournisseursScreen()),
+        _NavItem(Icons.business_outlined, Icons.business, 'Fournisseurs', const FournisseursScreen(), moduleKey: 'fournisseurs'),
       if (PermissionHelper.canAccessComptabilite)
-        _NavItem(Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Caisse & Compta', const ComptabiliteScreen()),
+        _NavItem(Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Caisse & Compta', const ComptabiliteScreen(), moduleKey: 'caisse'),
       if (PermissionHelper.canAccessExports)
-        _NavItem(Icons.table_view_outlined, Icons.table_view, 'Exports Compta', const ExportsScreen()),
+        _NavItem(Icons.table_view_outlined, Icons.table_view, 'Exports Compta', const ExportsScreen(), moduleKey: 'exports'),
       if (PermissionHelper.canAccessEntreprise)
-        _NavItem(Icons.storefront_outlined, Icons.storefront, 'Entreprise', const EntrepriseScreen()),
+        _NavItem(Icons.storefront_outlined, Icons.storefront, 'Entreprise', const EntrepriseScreen(), moduleKey: 'entreprise'),
       if (PermissionHelper.canAccessUsers)
-        _NavItem(Icons.manage_accounts_outlined, Icons.manage_accounts, 'Utilisateurs', const UsersScreen()),
+        _NavItem(Icons.manage_accounts_outlined, Icons.manage_accounts, 'Utilisateurs', const UsersScreen(), moduleKey: 'users'),
       if (PermissionHelper.canAccessAudit)
-        _NavItem(Icons.history_edu_outlined, Icons.history_edu, 'Logs Audit', const AuditLogsScreen()),
+        _NavItem(Icons.history_edu_outlined, Icons.history_edu, 'Logs Audit', const AuditLogsScreen(), moduleKey: 'audit'),
     ];
   }
 
   List<_NavItem> get _mobileItems {
     final list = <_NavItem>[];
     if (PermissionHelper.canViewDashboard) {
-      list.add(_NavItem(Icons.insights_outlined, Icons.insights, 'Rapports', ActionDashboardScreen(onNavigate: _onNavigateToModule)));
+      list.add(_NavItem(Icons.insights_outlined, Icons.insights, 'Rapports', ActionDashboardScreen(onNavigate: _onNavigateToModule), moduleKey: 'dashboard'));
     }
     if (PermissionHelper.canAccessPos) {
-      list.add(_NavItem(Icons.point_of_sale_outlined, Icons.point_of_sale, 'POS', const PosScreen()));
+      list.add(_NavItem(Icons.point_of_sale_outlined, Icons.point_of_sale, 'POS', const PosScreen(), moduleKey: 'pos'));
     }
     if (PermissionHelper.canAccessDocuments) {
-      list.add(_NavItem(Icons.receipt_long_outlined, Icons.receipt_long, 'Factures', const DocumentsScreen()));
+      list.add(_NavItem(Icons.receipt_long_outlined, Icons.receipt_long, 'Factures', const DocumentsScreen(), moduleKey: 'factures'));
     }
     if (PermissionHelper.canAccessDebiteurs) {
-      list.add(_NavItem(Icons.credit_score_outlined, Icons.credit_score, 'Crédits', const DebiteursScreen()));
+      list.add(_NavItem(Icons.credit_score_outlined, Icons.credit_score, 'Crédits', const DebiteursScreen(), moduleKey: 'credits'));
     }
     if (PermissionHelper.canAccessStock) {
-      list.add(_NavItem(Icons.inventory_2_outlined, Icons.inventory_2, 'Stock', const StockScreen()));
+      list.add(_NavItem(Icons.inventory_2_outlined, Icons.inventory_2, 'Stock', const StockScreen(), moduleKey: 'stock'));
     }
     if (PermissionHelper.canAccessComptabilite) {
-      list.add(_NavItem(Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Caisse', const ComptabiliteScreen()));
+      list.add(_NavItem(Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Caisse', const ComptabiliteScreen(), moduleKey: 'caisse'));
     }
     // Menu Plus pour les fonctionnalités autorisées restantes et paramètres de compte
-    list.add(_NavItem(Icons.more_horiz_outlined, Icons.more_horiz, 'Plus', _buildPlusMenu()));
+    list.add(_NavItem(Icons.more_horiz_outlined, Icons.more_horiz, 'Plus', _buildPlusMenu(), moduleKey: 'more'));
     return list;
   }
 
@@ -440,7 +506,7 @@ class _MainShellState extends State<MainShell> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Text(
-                        'PREMIUM',
+                        'VOCAL V2',
                         style: TextStyle(
                           color: QuantisColors.blueDark,
                           fontSize: 9,
@@ -452,10 +518,10 @@ class _MainShellState extends State<MainShell> {
                   ],
                 ),
                 subtitle: const Text(
-                  'Abonnement supérieur requis • Copilote IA & Stock',
+                  'Secrétaire Vocal IA • Ventes, Crédits, Dépenses & Bilan',
                   style: TextStyle(color: Colors.white70, fontSize: 12),
                 ),
-                trailing: const Icon(Icons.lock_outline_rounded, color: QuantisColors.luxuryGold),
+                trailing: const Icon(Icons.mic_rounded, color: QuantisColors.luxuryGold),
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const QuantisAiScreen()),
@@ -715,7 +781,7 @@ class _MainShellState extends State<MainShell> {
           const SizedBox(height: 20),
           Center(
             child: Text(
-              'Quantis Stock • Version 1.4.6',
+              'Quantis Stock • Version 2.0.0',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
@@ -734,10 +800,11 @@ class _MainShellState extends State<MainShell> {
     if (items.isEmpty) {
       return const SizedBox.shrink();
     }
-    if (index < 0 || index >= items.length) {
-      return items[0].page;
-    }
-    return items[index].page;
+    final page = (index < 0 || index >= items.length) ? items[0].page : items[index].page;
+    return KeyedSubtree(
+      key: ValueKey('quantis_tab_${index}_$_pageRefreshVersion'),
+      child: page,
+    );
   }
 
   Future<void> _logout() async {
@@ -753,6 +820,8 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _performFullLogout() async {
+    QuantisCopilotBridge.instance.closeVoice();
+    QuantisCopilotBridge.instance.dismissBanner();
     try {
       await ApiClient.instance.post('/auth/logout');
     } catch (_) {}
@@ -1038,7 +1107,42 @@ class _MainShellState extends State<MainShell> {
                                   ),
                                 ),
                                 const SizedBox(width: 12),
-                                // Bouton Assistant Quantis IA
+                                // Bouton Parler à Quantis (Copilote Vocal direct accessible partout)
+                                if (PermissionHelper.canAccessAi) ...[
+                                  InkWell(
+                                    onTap: () => showJarvisVoice(context),
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          colors: [Color(0xFF091442), QuantisColors.royalBlue],
+                                        ),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: QuantisColors.luxuryGold.withValues(alpha: 0.75),
+                                        ),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.mic_rounded, size: 15, color: QuantisColors.luxuryGold),
+                                          SizedBox(width: 6),
+                                          Text(
+                                            'Parler à Quantis',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                // Bouton Assistant Quantis IA (Chat)
                                 InkWell(
                                   onTap: () => showQuantisAiChat(context),
                                   borderRadius: BorderRadius.circular(20),
@@ -1072,7 +1176,7 @@ class _MainShellState extends State<MainShell> {
                                             borderRadius: BorderRadius.circular(8),
                                           ),
                                           child: const Text(
-                                            'PRO',
+                                            'VOCAL',
                                             style: TextStyle(
                                               fontSize: 9,
                                               fontWeight: FontWeight.w900,
@@ -1271,7 +1375,19 @@ class _MainShellState extends State<MainShell> {
       );
     }
 
-    return content;
+    return Stack(
+      children: [
+        content,
+        const CopilotProofBannerOverlay(),
+        ValueListenableBuilder<bool>(
+          valueListenable: QuantisCopilotBridge.instance.isVoiceOpen,
+          builder: (context, open, _) {
+            if (!open) return const SizedBox.shrink();
+            return const QuantisVoiceDock();
+          },
+        ),
+      ],
+    );
   }
 
   Widget _buildMobileDrawer() {
@@ -1418,11 +1534,13 @@ class _NavItem {
   final String label;
   final Widget page;
   final bool isPremium;
+  final String moduleKey;
   const _NavItem(
     this.icon,
     this.selectedIcon,
     this.label,
     this.page, {
     this.isPremium = false,
+    this.moduleKey = '',
   });
 }
