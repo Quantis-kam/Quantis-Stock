@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/quantis_theme.dart';
 import '../../../core/utils/permission_helper.dart';
@@ -40,7 +39,6 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
   bool _loading = true;
   bool _loadFailed = false;
   String _userRole = 'ADMIN';
-  final _fcfaFmt = NumberFormat('#,##0', 'fr_FR');
 
   @override
   void initState() {
@@ -349,15 +347,9 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
   }
 
   Widget _buildSecretaireHubV2() {
-    final ventesJour = (_dailyBrief?['ventesJour'] is num) ? (_dailyBrief!['ventesJour'] as num).toDouble() : 0.0;
-    final beneficeJour = (_dailyBrief?['beneficeNetEstime'] is num) ? (_dailyBrief!['beneficeNetEstime'] as num).toDouble() : 0.0;
-    final depensesJour = (_dailyBrief?['depensesJour'] is num) ? (_dailyBrief!['depensesJour'] as num).toDouble() : 0.0;
-    final nbAlertesSensibles = (_dailyBrief?['nbAlertesSensibles'] is num) ? (_dailyBrief!['nbAlertesSensibles'] as num).toInt() : 0;
-    final recentActions = (_dailyBrief?['dernieresActions'] as List? ?? []).take(3).toList();
-
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
@@ -381,7 +373,7 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
                   gradient: const LinearGradient(colors: [Color(0xFF091442), QuantisColors.royalBlue]),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.auto_awesome_rounded, color: QuantisColors.luxuryGold, size: 20),
+                child: const Icon(Icons.auto_awesome_rounded, color: QuantisColors.luxuryGold, size: 19),
               ),
               const SizedBox(width: 10),
               const Expanded(
@@ -389,8 +381,8 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'SECRÉTAIRE IA & CONTRÔLE DU JOUR',
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF091442), letterSpacing: 0.4),
+                      'SECRÉTAIRE IA',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF091442), letterSpacing: 0.5),
                     ),
                     Text(
                       'Zéro saisie : parlez, scannez une facture ou contrôlez votre boutique',
@@ -401,41 +393,9 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-          // 4 chiffres vitaux d'aujourd'hui
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final crossCount = constraints.maxWidth > 620 ? 4 : 2;
-              return GridView.count(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: crossCount,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
-                childAspectRatio: constraints.maxWidth > 620 ? 2.5 : 2.3,
-                children: [
-                  _miniTodayStat('Ventes aujourd\'hui', '${_fcfaFmt.format(ventesJour.round())} F', QuantisColors.royalBlue, const Color(0xFFEEF2FF)),
-                  _miniTodayStat(
-                    'Bénéfice net estimé',
-                    '${beneficeJour >= 0 ? "+" : ""}${_fcfaFmt.format(beneficeJour.round())} F',
-                    beneficeJour >= 0 ? const Color(0xFF15803D) : QuantisColors.error,
-                    beneficeJour >= 0 ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2),
-                  ),
-                  _miniTodayStat('Dépenses jour', '${_fcfaFmt.format(depensesJour.round())} F', const Color(0xFFB45309), const Color(0xFFFFFBEB)),
-                  _miniTodayStat(
-                    'Alertes Anti-Vol',
-                    nbAlertesSensibles > 0 ? '$nbAlertesSensibles alerte(s) ⚠️' : 'RAS ✓',
-                    nbAlertesSensibles > 0 ? QuantisColors.error : const Color(0xFF15803D),
-                    nbAlertesSensibles > 0 ? const Color(0xFFFEF2F2) : const Color(0xFFF0FDF4),
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 14),
-
-          // 4 boutons V2 magiques en 1 tap
+          // 4 actions V2 essentielles en 1 tap
           LayoutBuilder(
             builder: (context, constraints) {
               final isCompact = constraints.maxWidth < 560;
@@ -445,7 +405,7 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
                 crossAxisCount: isCompact ? 2 : 4,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
-                childAspectRatio: isCompact ? 2.1 : 2.25,
+                childAspectRatio: isCompact ? 2.1 : 2.35,
                 children: [
                   _v2ActionTile(
                     icon: Icons.mic_rounded,
@@ -454,9 +414,7 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
                     bg: const Color(0xFF091442),
                     fg: Colors.white,
                     accent: QuantisColors.luxuryGold,
-                    onTap: () => showJarvisVoice(context).then((_) {
-                      if (mounted) _loadDashboardData();
-                    }),
+                    onTap: () => showJarvisVoice(context),
                   ),
                   _v2ActionTile(
                     icon: Icons.document_scanner_rounded,
@@ -494,71 +452,6 @@ class _ActionDashboardScreenState extends State<ActionDashboardScreen> {
                 ],
               );
             },
-          ),
-
-          if (recentActions.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            const Divider(height: 1),
-            const SizedBox(height: 10),
-            const Text(
-              'DERNIÈRES ACTIONS TRACÉES',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: QuantisColors.textMuted, letterSpacing: 0.7),
-            ),
-            const SizedBox(height: 6),
-            ...recentActions.map((raw) {
-              final m = Map<String, dynamic>.from(raw as Map);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: QuantisColors.royalBlue.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        m['heure']?.toString() ?? '',
-                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: QuantisColors.royalBlue),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${m['utilisateur'] ?? ''} — ${m['details'] ?? m['action'] ?? ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, color: QuantisColors.textSecondary),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _miniTodayStat(String label, String value, Color fg, Color bg) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: fg.withValues(alpha: 0.2)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: fg.withValues(alpha: 0.85), fontWeight: FontWeight.w600)),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: fg)),
           ),
         ],
       ),

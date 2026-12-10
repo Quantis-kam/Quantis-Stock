@@ -1158,10 +1158,10 @@ class _MainShellState extends State<MainShell> {
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Icon(Icons.auto_awesome, size: 16, color: QuantisColors.royalBlue),
-                                        const SizedBox(width: 6),
+                                        const Icon(Icons.auto_awesome, size: 15, color: QuantisColors.royalBlue),
+                                        const SizedBox(width: 5),
                                         const Text(
-                                          'Assistant Quantis IA',
+                                          'Chat IA',
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w600,
