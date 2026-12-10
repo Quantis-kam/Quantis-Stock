@@ -636,6 +636,8 @@
     isRecording: false,
     _startedAt: 0,
     _hasSpeech: false,
+    _speechFrames: 0,
+    _ambientFloor: 0.025,
     _silenceSince: 0,
     _idleTimer: null,
     _mimeType: 'audio/webm',
@@ -662,11 +664,78 @@
       return '';
     },
 
+    // Convertit un Blob WebM/Opus/MP4 en WAV PCM 16 kHz mono universel (en-tête RIFF propre 100 % garanti pour Gemini Audio)
+    _encodeMonoWav16k: function(audioBuffer) {
+      const targetRate = 16000;
+      const srcRate = audioBuffer.sampleRate;
+      const numChannels = audioBuffer.numberOfChannels;
+      const srcLen = audioBuffer.length;
+      const ratio = srcRate / targetRate;
+      const outLen = Math.max(1, Math.floor(srcLen / ratio));
+      const mono = new Float32Array(outLen);
+
+      for (let i = 0; i < outLen; i++) {
+        const start = Math.floor(i * ratio);
+        const end = Math.min(srcLen, Math.floor((i + 1) * ratio));
+        let sum = 0;
+        let count = 0;
+        for (let c = 0; c < numChannels; c++) {
+          const chData = audioBuffer.getChannelData(c);
+          for (let j = start; j < end; j++) {
+            sum += chData[j];
+            count++;
+          }
+        }
+        mono[i] = count > 0 ? (sum / count) : 0;
+      }
+
+      const dataSize = outLen * 2;
+      const buffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buffer);
+      function writeStr(offset, str) {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      }
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true); // PCM
+      view.setUint16(22, 1, true); // Mono
+      view.setUint32(24, targetRate, true);
+      view.setUint32(28, targetRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, dataSize, true);
+
+      let offset = 44;
+      for (let i = 0; i < outLen; i++) {
+        const s = Math.max(-1, Math.min(1, mono[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        offset += 2;
+      }
+      return new Blob([buffer], { type: 'audio/wav' });
+    },
+
+    _blobToBase64: function(blob, mime, onDone) {
+      const reader = new FileReader();
+      reader.onloadend = function() {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        const idx = result.indexOf(',');
+        const base64 = idx >= 0 ? result.substring(idx + 1) : result;
+        if (base64) onDone(base64, mime);
+      };
+      reader.readAsDataURL(blob);
+    },
+
     start: function(stream, callbacks) {
       const self = this;
       if (self.isRecording) self.stop(true);
       self.chunks = [];
       self._hasSpeech = false;
+      self._speechFrames = 0;
+      self._ambientFloor = 0.025;
       self._silenceSince = 0;
       self._discardOnStop = false;
       self._startedAt = Date.now();
@@ -696,29 +765,45 @@
 
           if (callbacks.onListenEnd) callbacks.onListenEnd();
 
-          if (shouldDiscard || chunksCopy.length === 0 || duration < 350) {
+          if (shouldDiscard || chunksCopy.length === 0 || duration < 400) {
             return;
           }
 
-          const blob = new Blob(chunksCopy, { type: self._mimeType || 'audio/webm' });
-          if (blob.size < 600) return;
+          const rawBlob = new Blob(chunksCopy, { type: self._mimeType || 'audio/webm' });
+          if (rawBlob.size < 600) return;
 
-          const reader = new FileReader();
-          reader.onloadend = function() {
-            const result = typeof reader.result === 'string' ? reader.result : '';
-            const idx = result.indexOf(',');
-            const base64 = idx >= 0 ? result.substring(idx + 1) : result;
-            const cleanMime = (self._mimeType || 'audio/webm').split(';')[0].trim();
-            if (base64 && callbacks.onAudioCaptured) {
-              callbacks.onAudioCaptured(base64, cleanMime);
-            }
-          };
-          reader.readAsDataURL(blob);
+          const cleanFallbackMime = (self._mimeType || 'audio/webm').split(';')[0].trim();
+
+          // Convertir en WAV PCM 16 kHz propre (évite les en-têtes EBML incomplets de MediaRecorder Brave/Chromium)
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC && rawBlob.arrayBuffer) {
+            rawBlob.arrayBuffer().then(function(arrBuf) {
+              const ctx = ClapDetector.audioContext || new AC();
+              return ctx.decodeAudioData(arrBuf.slice(0));
+            }).then(function(audioBuf) {
+              const wavBlob = self._encodeMonoWav16k(audioBuf);
+              self._blobToBase64(wavBlob, 'audio/wav', function(b64, m) {
+                if (callbacks.onAudioCaptured) callbacks.onAudioCaptured(b64, m);
+              });
+            }).catch(function(decodeErr) {
+              console.warn('[AudioRecorderFallback] Fallback brut après decodeAudioData:', decodeErr);
+              self._blobToBase64(rawBlob, cleanFallbackMime, function(b64, m) {
+                if (callbacks.onAudioCaptured) callbacks.onAudioCaptured(b64, m);
+              });
+            });
+          } else {
+            self._blobToBase64(rawBlob, cleanFallbackMime, function(b64, m) {
+              if (callbacks.onAudioCaptured) callbacks.onAudioCaptured(b64, m);
+            });
+          }
         };
 
         self.mediaRecorder.start(250);
         self.isRecording = true;
         if (callbacks.onListenStart) callbacks.onListenStart();
+        if (callbacks.onPartialTranscript) {
+          callbacks.onPartialTranscript('🎙️ Parlez — pause 2s ou cliquez Stop pour envoyer');
+        }
 
         // Timeout 12s si aucune parole détectée
         self._clearIdleTimer();
@@ -741,9 +826,18 @@
     onAudioLevel: function(level, callbacks) {
       if (!this.isRecording) return;
       const now = Date.now();
-      // Détection d'activité vocale (VAD)
-      if (level > 0.032) {
-        if (!this._hasSpeech) {
+      const elapsed = now - this._startedAt;
+
+      // Calibration bruit ambiant pendant les 300 premières ms
+      if (elapsed < 300) {
+        this._ambientFloor = this._ambientFloor * 0.7 + level * 0.3;
+        return;
+      }
+
+      const speechThreshold = Math.max(0.048, this._ambientFloor * 1.85);
+      if (level > speechThreshold) {
+        this._speechFrames++;
+        if (!this._hasSpeech && this._speechFrames >= 4) {
           this._hasSpeech = true;
           this._clearIdleTimer();
           if (callbacks && callbacks.onPartialTranscript) {
@@ -754,11 +848,12 @@
       } else if (this._hasSpeech) {
         if (this._silenceSince === 0) {
           this._silenceSince = now;
-        } else if (now - this._silenceSince >= 1700 && (now - this._startedAt) >= 800) {
-          // 1.7s de silence après la phrase -> envoyer automatiquement à Gemini Audio !
-          console.log('[AudioRecorderFallback] Fin de phrase détectée -> envoi audio à Gemini.');
+        } else if (now - this._silenceSince >= 1800 && elapsed >= 1000) {
+          console.log('[AudioRecorderFallback] Fin de phrase détectée -> envoi WAV 16kHz à Gemini.');
           this.stop(false);
         }
+      } else {
+        this._speechFrames = Math.max(0, this._speechFrames - 1);
       }
     },
 

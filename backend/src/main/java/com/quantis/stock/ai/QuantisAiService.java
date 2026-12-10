@@ -237,7 +237,24 @@ public class QuantisAiService {
 
     private boolean isCloudWithoutKey() {
         return ("gemini".equalsIgnoreCase(config.getProvider()) || "openai".equalsIgnoreCase(config.getProvider()))
-                && (config.getApiKey() == null || config.getApiKey().isBlank());
+                && cleanApiKey().isBlank();
+    }
+
+    private String cleanApiKey() {
+        if (config.getApiKey() == null) return "";
+        String k = config.getApiKey().trim();
+        if ((k.startsWith("\"") && k.endsWith("\"")) || (k.startsWith("'") && k.endsWith("'"))) {
+            k = k.substring(1, k.length() - 1).trim();
+        }
+        return k;
+    }
+
+    private String resolveGeminiModel() {
+        String configured = config.getModel() != null ? config.getModel().trim() : "";
+        if (configured.toLowerCase().startsWith("gemini-")) {
+            return configured;
+        }
+        return "gemini-3.5-flash-lite";
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -1286,7 +1303,9 @@ public class QuantisAiService {
 
         String shopSnapshot = buildShopSnapshotForPrompt(userEmail);
         String systemPrompt = promptBuilder.buildSystemPrompt(shopSnapshot);
-        if ("gemini".equalsIgnoreCase(config.getProvider())) {
+        String apiKey = cleanApiKey();
+        boolean isGeminiKey = !apiKey.isBlank() && (apiKey.startsWith("AQ.") || apiKey.startsWith("AIza"));
+        if ("gemini".equalsIgnoreCase(config.getProvider()) || isGeminiKey) {
             return callGeminiWithTools(systemPrompt, history, userEmail, actions, data);
         }
 
@@ -1396,9 +1415,8 @@ public class QuantisAiService {
             List<ChatResponse.ExecutedAction> actions,
             Map<String, Object> data) throws Exception {
 
-        String activeModel = (config.getModel() != null && !config.getModel().isBlank())
-                ? config.getModel()
-                : "gemini-3.5-flash-lite";
+        String activeModel = resolveGeminiModel();
+        String apiKey = cleanApiKey();
         String url = "https://generativelanguage.googleapis.com/v1beta/models/"
                 + activeModel + ":generateContent";
 
@@ -1438,7 +1456,7 @@ public class QuantisAiService {
 
             String responseJson;
             try {
-                responseJson = httpPostWithHeader(url, body.toString(), "x-goog-api-key", config.getApiKey());
+                responseJson = httpPostWithHeader(url, body.toString(), "x-goog-api-key", apiKey);
             } catch (RuntimeException ex) {
                 // Bascule automatique de résilience si pic 503/429 ou modèle obsolète 404
                 if (ex.getMessage() != null && (ex.getMessage().contains("503") || ex.getMessage().contains("429") || ex.getMessage().contains("404"))
@@ -1446,7 +1464,7 @@ public class QuantisAiService {
                     log.warn("Gemini {} indisponible ({}), bascule sur gemini-3-flash-preview", activeModel, ex.getMessage());
                     activeModel = "gemini-3-flash-preview";
                     url = "https://generativelanguage.googleapis.com/v1beta/models/" + activeModel + ":generateContent";
-                    responseJson = httpPostWithHeader(url, body.toString(), "x-goog-api-key", config.getApiKey());
+                    responseJson = httpPostWithHeader(url, body.toString(), "x-goog-api-key", apiKey);
                 } else {
                     throw ex;
                 }
@@ -1707,9 +1725,10 @@ public class QuantisAiService {
         if (conversationId == null || conversationId.isBlank()) {
             conversationId = UUID.randomUUID().toString();
         }
-        if (isCloudWithoutKey()) {
+        String apiKey = cleanApiKey();
+        if (apiKey.isBlank()) {
             return ChatResponse.builder()
-                    .message("La transcription audio directe nécessite une clé API Gemini configurée sur le serveur.")
+                    .message("La clé API Gemini (QUANTIS_AI_API_KEY) n'est pas encore configurée sur le serveur.")
                     .conversationId(conversationId)
                     .timestamp(Instant.now())
                     .type(ChatResponse.ResponseType.ERROR)
@@ -1725,15 +1744,19 @@ public class QuantisAiService {
 
             String cleanMime = (request.getMimeType() != null && !request.getMimeType().isBlank())
                     ? request.getMimeType().split(";")[0].trim().toLowerCase()
-                    : "audio/webm";
+                    : "audio/wav";
             if (!cleanMime.startsWith("audio/")) {
-                cleanMime = "audio/webm";
+                cleanMime = "audio/wav";
             }
 
-            String transcript = transcribeAudioWithGemini(rawB64, cleanMime);
+            String transcript = transcribeAudioWithGemini(rawB64, cleanMime, apiKey);
             log.info("🎙️ Audio transcrit par Gemini [conv={}]: '{}'", conversationId, transcript);
 
-            if (transcript == null || transcript.isBlank() || "VIDE".equalsIgnoreCase(transcript.trim())) {
+            String normalizedTranscript = transcript == null
+                    ? ""
+                    : transcript.replaceAll("[.!?,;:\\s]+$", "").trim();
+
+            if (normalizedTranscript.isBlank() || "VIDE".equalsIgnoreCase(normalizedTranscript)) {
                 return ChatResponse.builder()
                         .message("Je n'ai pas entendu de parole claire. Parlez un peu plus près du micro ou réessayez.")
                         .conversationId(conversationId)
@@ -1755,8 +1778,19 @@ public class QuantisAiService {
             return resp;
         } catch (Exception e) {
             log.error("Erreur traitement audio vocal Gemini: {}", e.getMessage(), e);
+            String errMsg = e.getMessage() != null ? e.getMessage() : "";
+            String userFriendly;
+            if (errMsg.contains("HTTP 401") || errMsg.contains("HTTP 403") || errMsg.contains("API_KEY")) {
+                userFriendly = "Clé API Gemini refusée par Google. Vérifiez QUANTIS_AI_API_KEY dans votre service Render.";
+            } else if (errMsg.contains("HTTP 429")) {
+                userFriendly = "Quota vocal Gemini momentanément saturé. Réessayez dans quelques secondes ou utilisez Google Chrome.";
+            } else if (errMsg.contains("HTTP 400")) {
+                userFriendly = "Audio ou clé refusé par Gemini (HTTP 400). Vérifiez QUANTIS_AI_API_KEY sur Render ou utilisez Google Chrome.";
+            } else {
+                userFriendly = "Désolé, je n'ai pas pu analyser l'audio (" + (errMsg.isBlank() ? "erreur réseau" : errMsg) + "). Réessayez ou utilisez Google Chrome.";
+            }
             return ChatResponse.builder()
-                    .message("Désolé, je n'ai pas pu analyser l'audio. Réessayez ou tapez votre demande.")
+                    .message(userFriendly)
                     .conversationId(conversationId)
                     .timestamp(Instant.now())
                     .type(ChatResponse.ResponseType.ERROR)
@@ -1764,10 +1798,8 @@ public class QuantisAiService {
         }
     }
 
-    private String transcribeAudioWithGemini(String base64Audio, String mimeType) throws Exception {
-        String activeModel = (config.getModel() != null && !config.getModel().isBlank())
-                ? config.getModel()
-                : "gemini-3.5-flash-lite";
+    private String transcribeAudioWithGemini(String base64Audio, String mimeType, String apiKey) throws Exception {
+        String activeModel = resolveGeminiModel();
         String url = "https://generativelanguage.googleapis.com/v1beta/models/"
                 + activeModel + ":generateContent";
 
@@ -1803,12 +1835,12 @@ public class QuantisAiService {
 
         String responseJson;
         try {
-            responseJson = httpPostWithHeader(url, body.toString(), "x-goog-api-key", config.getApiKey());
+            responseJson = httpPostWithHeader(url, body.toString(), "x-goog-api-key", apiKey);
         } catch (RuntimeException ex) {
-            if (ex.getMessage() != null && (ex.getMessage().contains("503") || ex.getMessage().contains("429") || ex.getMessage().contains("404"))
+            if (ex.getMessage() != null && (ex.getMessage().contains("503") || ex.getMessage().contains("500") || ex.getMessage().contains("429") || ex.getMessage().contains("404"))
                     && !"gemini-3-flash-preview".equals(activeModel)) {
                 url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent";
-                responseJson = httpPostWithHeader(url, body.toString(), "x-goog-api-key", config.getApiKey());
+                responseJson = httpPostWithHeader(url, body.toString(), "x-goog-api-key", apiKey);
             } else {
                 throw ex;
             }

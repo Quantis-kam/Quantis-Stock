@@ -286,8 +286,8 @@ class _QuantisVoiceDockState extends ConsumerState<QuantisVoiceDock>
       _redirectedModuleKey = redirectedKey;
       _redirectedModuleLabel = redirectedLabel;
       // Garder le micro disponible en continu pendant toute la conversation,
-      // et le couper UNIQUEMENT lorsque l'utilisateur met fin à la conversation ("merci", "c'est bon", "au revoir").
-      _conversationActive = !response.endConversation;
+      // mais couper immédiatement sur fin de conversation OU en cas d'erreur (évite toute boucle infinie).
+      _conversationActive = !response.endConversation && !response.isError;
       if (_state == VoiceState.processing) {
         _state = VoiceState.standby;
       }
