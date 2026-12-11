@@ -80,6 +80,13 @@ void speak(String text) {
   if (b != null) js_util.callMethod(b, 'speak', [text]);
 }
 
+void playAudio(String base64, String mimeType, {String fallbackText = ''}) {
+  final b = _getBridge();
+  if (b != null) {
+    js_util.callMethod(b, 'playAudio', [base64, mimeType, fallbackText]);
+  }
+}
+
 void stopSpeaking() {
   final b = _getBridge();
   if (b != null) js_util.callMethod(b, 'stopSpeaking', []);

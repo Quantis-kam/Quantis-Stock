@@ -34,5 +34,7 @@ class VoiceBridge {
   static void startListening(String lang) => bridge.startListening(lang);
   static void stopListening() => bridge.stopListening();
   static void speak(String text) => bridge.speak(text);
+  static void playAudio(String base64, String mimeType, {String fallbackText = ''}) =>
+      bridge.playAudio(base64, mimeType, fallbackText: fallbackText);
   static void stopSpeaking() => bridge.stopSpeaking();
 }

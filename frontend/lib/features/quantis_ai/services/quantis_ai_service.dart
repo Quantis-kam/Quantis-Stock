@@ -89,6 +89,39 @@ class QuantisAiService {
     }
   }
 
+  /// Synthétise une voix neurale française naturelle côté serveur (retourne null en cas de secours navigateur).
+  static Future<(String, String)?> synthesizeSpeech(
+    String text, {
+    String voice = 'Aoede',
+  }) async {
+    final clean = text.trim();
+    if (clean.isEmpty) return null;
+    try {
+      final response = await ApiClient.instance.post(
+        '/quantis/tts',
+        data: {
+          'text': clean,
+          'voice': voice,
+        },
+        options: Options(
+          receiveTimeout: const Duration(seconds: 12),
+          sendTimeout: const Duration(seconds: 8),
+        ),
+      );
+      if (response.data is Map) {
+        final map = Map<String, dynamic>.from(response.data as Map);
+        final b64 = map['audioBase64']?.toString() ?? '';
+        final mime = map['mimeType']?.toString() ?? 'audio/wav';
+        if (b64.isNotEmpty) {
+          return (b64, mime);
+        }
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Écoute en streaming SSE (mobile/desktop) ou appel direct propre (Web — évite le double appel Dio Web).
   static Stream<ChatStreamEvent> chatStream(
     String message, {

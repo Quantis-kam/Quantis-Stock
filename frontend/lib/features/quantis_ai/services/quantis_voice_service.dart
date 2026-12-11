@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/constants/app_constants.dart';
+import 'quantis_ai_service.dart';
 import 'quantis_voice_bridge.dart';
 import 'quantis_voice_native_service.dart';
 
@@ -100,6 +101,7 @@ class QuantisVoiceService {
   Stream<String> get errorStream => _errorController.stream;
 
   // État interne
+  int _speakGeneration = 0;
   bool _isMuted = false;
   bool get isMuted => _isMuted;
   set isMuted(bool val) {
@@ -255,6 +257,7 @@ class QuantisVoiceService {
     if (!AppConstants.isQuantisAiPremiumEnabled) return;
     if (_state == VoiceState.listening) return;
     try {
+      _speakGeneration++;
       _lastErrorMessage = null;
       _ensureCallbacksBound();
       stopSpeaking();
@@ -302,17 +305,30 @@ class QuantisVoiceService {
     _setState(VoiceState.processing);
   }
 
-  /// Fait parler Quantis (avec normalisation phonétique française des montants en FCFA)
+  /// Fait parler Quantis avec une voix neurale française naturelle (et secours navigateur transparent)
   void speak(String text) {
     if (_isMuted) return;
     try {
       _ensureCallbacksBound();
       final spoken = formatForFrenchSpeech(text);
       if (spoken.isEmpty) return;
+      final gen = ++_speakGeneration;
+
       if (kIsWeb) {
-        if (VoiceBridge.isSupported) {
+        if (!VoiceBridge.isSupported) return;
+        // Passer immédiatement en mode speaking (coupe le micro et affiche les barres d'ondes vertes)
+        _setState(VoiceState.speaking);
+        QuantisAiService.synthesizeSpeech(spoken).then((audio) {
+          if (gen != _speakGeneration || _isMuted) return;
+          if (audio != null && audio.$1.isNotEmpty) {
+            VoiceBridge.playAudio(audio.$1, audio.$2, fallbackText: spoken);
+          } else {
+            VoiceBridge.speak(spoken);
+          }
+        }).catchError((_) {
+          if (gen != _speakGeneration || _isMuted) return;
           VoiceBridge.speak(spoken);
-        }
+        });
       } else {
         QuantisVoiceNativeService().speak(spoken);
       }
@@ -439,6 +455,7 @@ class QuantisVoiceService {
 
   /// Arrête la parole
   void stopSpeaking() {
+    _speakGeneration++;
     try {
       if (kIsWeb) {
         if (VoiceBridge.isSupported) {

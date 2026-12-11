@@ -442,6 +442,35 @@
     currentUtterance: null,
     isSpeaking: false,
     _selectedVoice: null,
+    _audioEl: null,
+    _activeBlobUrl: null,
+    _audioUnlocked: false,
+
+    // Déverrouille un élément <audio> unique pendant le clic/tap utilisateur
+    // (indispensable sur Android Chrome, Brave Mobile et Safari iOS pour lire la voix neurale après un appel réseau).
+    unlockAudio: function() {
+      if (this._audioUnlocked) return;
+      try {
+        if (!this._audioEl) {
+          this._audioEl = new Audio();
+          this._audioEl.preload = 'auto';
+        }
+        // WAV silencieux minimal de 44 octets
+        this._audioEl.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+        this._audioEl.volume = 0.01;
+        const p = this._audioEl.play();
+        if (p && typeof p.then === 'function') {
+          p.then(function() {
+            try {
+              VoiceSynth._audioEl.pause();
+              VoiceSynth._audioEl.currentTime = 0;
+              VoiceSynth._audioEl.volume = 1.0;
+              VoiceSynth._audioUnlocked = true;
+            } catch (_) {}
+          }).catch(function(_) {});
+        }
+      } catch (_) {}
+    },
     
     init: function() {
       const self = this;
@@ -450,9 +479,10 @@
       function loadVoices() {
         const voices = window.speechSynthesis.getVoices();
         if (voices.length > 0) {
-          // Priorité 1: Henri (voix masculine française naturelle recommandée)
+          // Priorité 1: Voix neurales naturelles françaises (Vivienne, Denise, Henri, Remy, Amélie)
           self._selectedVoice = voices.find(function(v) {
-            return v.lang.startsWith('fr') && v.name.toLowerCase().includes('henri');
+            const n = v.name.toLowerCase();
+            return v.lang.startsWith('fr') && (n.includes('vivienne') || n.includes('denise') || n.includes('henri') || n.includes('remy') || n.includes('amélie') || n.includes('amelie'));
           }) || 
           // Priorité 2: Voix Natural ou Online française
           voices.find(function(v) {
@@ -466,7 +496,7 @@
           voices.find(function(v) { return v.lang.startsWith('fr'); });
 
           if (self._selectedVoice) {
-            console.log('[VoiceSynth] Voix française active :', self._selectedVoice.name);
+            console.log('[VoiceSynth] Voix française de secours active :', self._selectedVoice.name);
           }
         }
       }
@@ -476,9 +506,121 @@
         window.speechSynthesis.onvoiceschanged = loadVoices;
       }
     },
+
+    _stopNeuralAudio: function() {
+      if (this._audioEl) {
+        try {
+          this._audioEl.onended = null;
+          this._audioEl.onerror = null;
+          this._audioEl.pause();
+          this._audioEl.currentTime = 0;
+        } catch (_) {}
+      }
+      if (this._activeBlobUrl) {
+        try { URL.revokeObjectURL(this._activeBlobUrl); } catch (_) {}
+        this._activeBlobUrl = null;
+      }
+    },
+
+    // Lit un clip audio WAV neural renvoyé par le serveur (voix humaine naturelle)
+    // avec bascule automatique sur speechSynthesis si le navigateur refuse la lecture.
+    playAudio: function(base64Audio, mimeType, fallbackText, callbacks) {
+      const self = this;
+
+      if (VoiceRecognizer.isListening) VoiceRecognizer.stop();
+      if (AudioRecorderFallback.isRecording) AudioRecorderFallback.stop(true);
+      AudioAnalyser.stop();
+
+      self.stop();
+
+      if (!base64Audio) {
+        if (fallbackText) {
+          self.speak(fallbackText, callbacks);
+        } else if (callbacks && callbacks.onEnd) {
+          callbacks.onEnd();
+        }
+        return;
+      }
+
+      try {
+        const binary = window.atob(base64Audio);
+        const len = binary.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+        const blob = new Blob([bytes], { type: mimeType || 'audio/wav' });
+        const blobUrl = URL.createObjectURL(blob);
+        self._activeBlobUrl = blobUrl;
+
+        if (!self._audioEl) {
+          self._audioEl = new Audio();
+        }
+        const audio = self._audioEl;
+        audio.volume = 1.0;
+        audio.src = blobUrl;
+
+        let ended = false;
+        function finish() {
+          if (ended) return;
+          ended = true;
+          if (self._watchdogTimer) {
+            clearTimeout(self._watchdogTimer);
+            self._watchdogTimer = null;
+          }
+          self._stopNeuralAudio();
+          // Garde anti-écho 450ms après la fin de la voix neurale
+          self._endDelayTimer = setTimeout(function() {
+            self.isSpeaking = false;
+            if (callbacks && callbacks.onEnd) callbacks.onEnd();
+          }, 450);
+        }
+
+        function fallbackNow(reason) {
+          if (ended) return;
+          ended = true;
+          console.warn('[VoiceSynth] Bascule speechSynthesis après erreur audio neural:', reason);
+          if (self._watchdogTimer) {
+            clearTimeout(self._watchdogTimer);
+            self._watchdogTimer = null;
+          }
+          self._stopNeuralAudio();
+          self.isSpeaking = false;
+          if (fallbackText) {
+            self.speak(fallbackText, callbacks);
+          } else if (callbacks && callbacks.onEnd) {
+            callbacks.onEnd();
+          }
+        }
+
+        audio.onended = finish;
+        audio.onerror = function() { fallbackNow('audio.onerror'); };
+
+        self.isSpeaking = true;
+        if (callbacks && callbacks.onStart) callbacks.onStart();
+
+        self._watchdogTimer = setTimeout(function() {
+          finish();
+        }, 35000);
+
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(function(err) {
+            fallbackNow(err && err.name ? err.name : err);
+          });
+        }
+      } catch (err) {
+        self._stopNeuralAudio();
+        self.isSpeaking = false;
+        if (fallbackText) {
+          self.speak(fallbackText, callbacks);
+        } else if (callbacks && callbacks.onEnd) {
+          callbacks.onEnd();
+        }
+      }
+    },
     
     speak: function(text, callbacks) {
       const self = this;
+      self._stopNeuralAudio();
       if (!('speechSynthesis' in window)) {
         if (callbacks && callbacks.onEnd) callbacks.onEnd();
         return;
@@ -487,6 +629,9 @@
       // Couper immédiatement le micro avant de parler pour éviter l'écho des haut-parleurs !
       if (VoiceRecognizer.isListening) {
         VoiceRecognizer.stop();
+      }
+      if (AudioRecorderFallback.isRecording) {
+        AudioRecorderFallback.stop(true);
       }
       AudioAnalyser.stop();
 
@@ -532,7 +677,7 @@
 
       const utterance = new SpeechSynthesisUtterance(clean);
       utterance.lang = 'fr-FR';
-      utterance.rate = 1.08;
+      utterance.rate = 1.0;
       utterance.pitch = 1.0;
 
       if (self._selectedVoice) {
@@ -609,6 +754,7 @@
 
     stop: function() {
       this.isSpeaking = false;
+      this._stopNeuralAudio();
       if (this._watchdogTimer) {
         clearTimeout(this._watchdogTimer);
         this._watchdogTimer = null;
@@ -992,6 +1138,8 @@
 
     startListening: function(lang) {
       const self = this;
+      // Déverrouiller la lecture audio neurale dès le geste clic/tap (mobile Android/iOS)
+      VoiceSynth.unlockAudio();
       // Toujours couper la synthèse vocale avant d'ouvrir le micro (zéro écho haut-parleur !)
       if (VoiceSynth.isSpeaking) {
         VoiceSynth.stop();
@@ -1084,6 +1232,22 @@
         },
         onWord: function(word, charIndex, totalLength) {
           if (self.listeners.onSpeakWord) self.listeners.onSpeakWord(word, charIndex, totalLength);
+        },
+        onEnd: function() {
+          self.mode = 'standby';
+          if (self.listeners.onSpeakEnd) self.listeners.onSpeakEnd();
+          ClapDetector.resume();
+        }
+      });
+    },
+
+    playAudio: function(base64Audio, mimeType, fallbackText) {
+      const self = this;
+      self.mode = 'speaking';
+
+      VoiceSynth.playAudio(base64Audio, mimeType, fallbackText || '', {
+        onStart: function() {
+          if (self.listeners.onSpeakStart) self.listeners.onSpeakStart();
         },
         onEnd: function() {
           self.mode = 'standby';

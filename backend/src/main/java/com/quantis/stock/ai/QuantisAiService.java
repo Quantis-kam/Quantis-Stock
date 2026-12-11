@@ -47,6 +47,14 @@ public class QuantisAiService {
 
     private final Map<String, List<Map<String, String>>> conversationHistory = new ConcurrentHashMap<>();
     private final Map<String, PendingAction> pendingActions = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, String>> ttsCache = Collections.synchronizedMap(
+            new LinkedHashMap<>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Map<String, String>> eldest) {
+                    return size() > 50;
+                }
+            }
+    );
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(12))
@@ -1857,6 +1865,161 @@ public class QuantisAiService {
         String text = extractTextResponse(root);
         if (text == null) return "";
         return text.replaceAll("^[\"«»'\\s]+|[\"«»'\\s]+$", "").trim();
+    }
+
+    /**
+     * Synthèse vocale neurale naturelle en français via Gemini Flash Lite TTS.
+     * Retourne un Map { audioBase64, mimeType } (audio/wav), ou vide si indisponible
+     * afin que le client bascule de façon transparente sur la voix navigateur.
+     */
+    public Map<String, String> synthesizeNaturalSpeech(String rawText, String requestedVoice) {
+        String apiKey = cleanApiKey();
+        if (apiKey.isBlank() || rawText == null || rawText.isBlank()) {
+            return Map.of();
+        }
+
+        String spoken = prepareTextForNaturalTts(rawText);
+        if (spoken.isBlank()) {
+            return Map.of();
+        }
+
+        String voice = (requestedVoice != null && !requestedVoice.isBlank()
+                && requestedVoice.matches("[A-Za-z]{2,24}"))
+                ? requestedVoice.trim()
+                : "Aoede";
+
+        String cacheKey = voice + "|" + spoken;
+        Map<String, String> cached = ttsCache.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+
+        ObjectNode body = objectMapper.createObjectNode();
+        ArrayNode contents = objectMapper.createArrayNode();
+        ObjectNode userTurn = objectMapper.createObjectNode();
+        ArrayNode parts = objectMapper.createArrayNode();
+        ObjectNode textPart = objectMapper.createObjectNode();
+        textPart.put("text", spoken);
+        parts.add(textPart);
+        userTurn.set("parts", parts);
+        contents.add(userTurn);
+        body.set("contents", contents);
+
+        ObjectNode genConfig = objectMapper.createObjectNode();
+        ArrayNode modalities = objectMapper.createArrayNode();
+        modalities.add("AUDIO");
+        genConfig.set("responseModalities", modalities);
+
+        ObjectNode speechConfig = objectMapper.createObjectNode();
+        ObjectNode voiceConfig = objectMapper.createObjectNode();
+        ObjectNode prebuilt = objectMapper.createObjectNode();
+        prebuilt.put("voiceName", voice);
+        voiceConfig.set("prebuiltVoiceConfig", prebuilt);
+        speechConfig.set("voiceConfig", voiceConfig);
+        genConfig.set("speechConfig", speechConfig);
+        body.set("generationConfig", genConfig);
+
+        String[] ttsModels = new String[] {
+                "gemini-3.8-flash-lite-tts",
+                "gemini-3.8-flash-tts"
+        };
+
+        for (String model : ttsModels) {
+            try {
+                String url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .header("Content-Type", "application/json")
+                        .header("x-goog-api-key", apiKey)
+                        .timeout(Duration.ofSeconds(14))
+                        .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                        .build();
+                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() >= 400) {
+                    log.warn("TTS {} indisponible (HTTP {})", model, resp.statusCode());
+                    continue;
+                }
+
+                JsonNode root = objectMapper.readTree(resp.body());
+                JsonNode resParts = root.path("candidates").path(0).path("content").path("parts");
+                if (resParts.isArray()) {
+                    for (JsonNode p : resParts) {
+                        JsonNode inline = p.path("inlineData");
+                        if (!inline.isMissingNode() && inline.has("data")) {
+                            String audioB64 = inline.path("data").asText("");
+                            String mime = inline.path("mimeType").asText("audio/wav");
+                            if (!audioB64.isBlank()) {
+                                // Si le modèle renvoie du PCM brut L16, l'envelopper proprement en WAV 24 kHz mono
+                                if (mime.toLowerCase().contains("l16") || mime.toLowerCase().contains("pcm")) {
+                                    byte[] pcm = Base64.getDecoder().decode(audioB64);
+                                    audioB64 = Base64.getEncoder().encodeToString(wrapPcm16AsWav(pcm, 24000));
+                                    mime = "audio/wav";
+                                }
+                                Map<String, String> out = Map.of(
+                                        "audioBase64", audioB64,
+                                        "mimeType", mime
+                                );
+                                ttsCache.put(cacheKey, out);
+                                return out;
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("Erreur TTS {}: {}", model, ex.getMessage());
+            }
+        }
+        return Map.of();
+    }
+
+    private String prepareTextForNaturalTts(String raw) {
+        String clean = stripEmojis(raw)
+                .replaceAll("[*_#`~>|]", " ")
+                .replaceAll("\\[([^\\]]+)\\]\\([^)]+\\)", "$1")
+                .replaceAll("\\s+", " ")
+                .trim();
+        if (clean.length() <= 420) {
+            return clean;
+        }
+        String cut = clean.substring(0, 420);
+        int lastPunct = Math.max(cut.lastIndexOf('.'), Math.max(cut.lastIndexOf('!'), cut.lastIndexOf('?')));
+        if (lastPunct >= 120) {
+            return cut.substring(0, lastPunct + 1).trim();
+        }
+        return cut.trim();
+    }
+
+    private byte[] wrapPcm16AsWav(byte[] pcmData, int sampleRate) {
+        int dataSize = pcmData.length;
+        int totalSize = 36 + dataSize;
+        byte[] wav = new byte[44 + dataSize];
+        wav[0] = 'R'; wav[1] = 'I'; wav[2] = 'F'; wav[3] = 'F';
+        writeIntLE(wav, 4, totalSize);
+        wav[8] = 'W'; wav[9] = 'A'; wav[10] = 'V'; wav[11] = 'E';
+        wav[12] = 'f'; wav[13] = 'm'; wav[14] = 't'; wav[15] = ' ';
+        writeIntLE(wav, 16, 16);
+        writeShortLE(wav, 20, 1); // PCM
+        writeShortLE(wav, 22, 1); // Mono
+        writeIntLE(wav, 24, sampleRate);
+        writeIntLE(wav, 28, sampleRate * 2);
+        writeShortLE(wav, 32, 2);
+        writeShortLE(wav, 34, 16);
+        wav[36] = 'd'; wav[37] = 'a'; wav[38] = 't'; wav[39] = 'a';
+        writeIntLE(wav, 40, dataSize);
+        System.arraycopy(pcmData, 0, wav, 44, dataSize);
+        return wav;
+    }
+
+    private void writeIntLE(byte[] buf, int offset, int val) {
+        buf[offset] = (byte) (val & 0xFF);
+        buf[offset + 1] = (byte) ((val >> 8) & 0xFF);
+        buf[offset + 2] = (byte) ((val >> 16) & 0xFF);
+        buf[offset + 3] = (byte) ((val >> 24) & 0xFF);
+    }
+
+    private void writeShortLE(byte[] buf, int offset, int val) {
+        buf[offset] = (byte) (val & 0xFF);
+        buf[offset + 1] = (byte) ((val >> 8) & 0xFF);
     }
 
     private String httpPost(String url, String jsonBody) throws Exception {

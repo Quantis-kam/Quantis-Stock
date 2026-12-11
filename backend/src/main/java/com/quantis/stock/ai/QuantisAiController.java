@@ -6,6 +6,7 @@ import com.quantis.stock.ai.dto.FlashInventoryApplyRequest;
 import com.quantis.stock.ai.dto.InvoiceScanApplyRequest;
 import com.quantis.stock.ai.dto.InvoiceScanRequest;
 import com.quantis.stock.ai.dto.VoiceAudioRequest;
+import com.quantis.stock.ai.dto.VoiceTtsRequest;
 import com.quantis.stock.dto.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -65,6 +66,17 @@ public class QuantisAiController {
         String userEmail = authentication.getName();
         ChatResponse response = aiService.processVoiceAudio(request, userEmail);
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Synthèse vocale neurale naturelle (voix humaine fluide en français) :
+     * retourne un audio WAV en base64 prêt à être lu sur Web/Mobile.
+     */
+    @PostMapping("/tts")
+    public ResponseEntity<Map<String, String>> synthesizeSpeech(
+            @Valid @RequestBody VoiceTtsRequest request) {
+        Map<String, String> audio = aiService.synthesizeNaturalSpeech(request.getText(), request.getVoice());
+        return ResponseEntity.ok(audio);
     }
 
     @PostMapping(value = "/chat-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

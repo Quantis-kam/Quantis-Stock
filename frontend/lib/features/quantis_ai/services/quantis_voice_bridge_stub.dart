@@ -17,4 +17,5 @@ void setupVoiceCallbacks({
 void startListening(String lang) {}
 void stopListening() {}
 void speak(String text) {}
+void playAudio(String base64, String mimeType, {String fallbackText = ''}) {}
 void stopSpeaking() {}
