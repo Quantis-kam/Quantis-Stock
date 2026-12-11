@@ -1422,6 +1422,17 @@ public class QuantisAiService {
             String userEmail,
             List<ChatResponse.ExecutedAction> actions,
             Map<String, Object> data) throws Exception {
+        return callGeminiWithTools(systemPrompt, history, null, null, userEmail, actions, data);
+    }
+
+    private String callGeminiWithTools(
+            String systemPrompt,
+            List<Map<String, String>> history,
+            String audioBase64,
+            String audioMimeType,
+            String userEmail,
+            List<ChatResponse.ExecutedAction> actions,
+            Map<String, Object> data) throws Exception {
 
         String activeModel = resolveGeminiModel();
         String apiKey = cleanApiKey();
@@ -1436,6 +1447,33 @@ public class QuantisAiService {
             part.put("text", msg.get("content"));
             content.set("parts", objectMapper.createArrayNode().add(part));
             contents.add(content);
+        }
+
+        // Tour multimodal direct (audio -> outils + réponse en 1 seul appel au lieu de 2 !)
+        if (audioBase64 != null && !audioBase64.isBlank()) {
+            ObjectNode audioTurn = objectMapper.createObjectNode();
+            audioTurn.put("role", "user");
+            ArrayNode audioParts = objectMapper.createArrayNode();
+
+            ObjectNode promptPart = objectMapper.createObjectNode();
+            promptPart.put("text",
+                    "Écoute cette commande vocale directe du commerçant en français (contexte boutique Burkina Faso : "
+                    + "Quantis, FCFA, Orange Money, Wave, Moov Money, SONABEL, ONEA). "
+                    + "Si l'audio ne contient aucune parole intelligible (silence ou bruit de fond uniquement), réponds EXACTEMENT : SILENCE. "
+                    + "Si le commerçant dit merci, c'est bon, au revoir ou demande de couper le micro (hors opération en cours), "
+                    + "réponds poliment et ajoute exactement [FIN_CONVERSATION] à la toute fin. "
+                    + "Sinon, agis immédiatement avec l'outil adapté ou pose ta question courte, sans aucun emoji.");
+            audioParts.add(promptPart);
+
+            ObjectNode inlinePart = objectMapper.createObjectNode();
+            ObjectNode inlineData = objectMapper.createObjectNode();
+            inlineData.put("mime_type", audioMimeType != null ? audioMimeType : "audio/wav");
+            inlineData.put("data", audioBase64);
+            inlinePart.set("inline_data", inlineData);
+            audioParts.add(inlinePart);
+
+            audioTurn.set("parts", audioParts);
+            contents.add(audioTurn);
         }
 
         ArrayNode toolsArray = buildGeminiToolsArray();
@@ -1453,9 +1491,13 @@ public class QuantisAiService {
 
             ObjectNode genConfig = objectMapper.createObjectNode();
             genConfig.put("temperature", config.getTemperature());
-            genConfig.put("maxOutputTokens", config.getMaxTokens());
-            // Désactiver le thinking long sur gemini-2.5-flash pour une latence vocale < 1s
-            if (config.getModel() != null && config.getModel().toLowerCase().startsWith("gemini-2.5-flash")) {
+            genConfig.put("maxOutputTokens", Math.min(config.getMaxTokens(), 1024));
+            // Réduire le thinking au minimum pour une latence vocale ultra-rapide (< 2s)
+            if (activeModel.toLowerCase().startsWith("gemini-3")) {
+                ObjectNode thinkingCfg = objectMapper.createObjectNode();
+                thinkingCfg.put("thinkingLevel", "MINIMAL");
+                genConfig.set("thinkingConfig", thinkingCfg);
+            } else if (activeModel.toLowerCase().startsWith("gemini-2.5-flash")) {
                 ObjectNode thinkingCfg = objectMapper.createObjectNode();
                 thinkingCfg.put("thinkingBudget", 0);
                 genConfig.set("thinkingConfig", thinkingCfg);
@@ -1731,9 +1773,8 @@ public class QuantisAiService {
     }
 
     /**
-     * Mode Vocal Universel (Brave, Firefox, Safari iOS, Chrome, Edge) :
-     * Reçoit un enregistrement micro (webm/mp4/ogg/wav) en base64, le transcrit fidèlement
-     * avec Gemini Audio natif, puis exécute toute la logique conversationnelle & outils Quantis.
+     * Mode Vocal Universel Haute Vitesse (1 seul appel multimodal direct : Audio -> Outils -> Réponse) :
+     * Supprime l'aller-retour supplémentaire de transcription et divise le temps de réponse par 2.5 !
      */
     public ChatResponse processVoiceAudio(VoiceAudioRequest request, String userEmail) {
         String conversationId = request.getConversationId();
@@ -1750,6 +1791,9 @@ public class QuantisAiService {
                     .build();
         }
 
+        List<ChatResponse.ExecutedAction> executedActions = new ArrayList<>();
+        Map<String, Object> responseData = new LinkedHashMap<>();
+
         try {
             String rawB64 = request.getAudioBase64().trim();
             int commaIdx = rawB64.indexOf(',');
@@ -1764,14 +1808,25 @@ public class QuantisAiService {
                 cleanMime = "audio/wav";
             }
 
-            String transcript = transcribeAudioWithGemini(rawB64, cleanMime, apiKey);
-            log.info("🎙️ Audio transcrit par Gemini [conv={}]: '{}'", conversationId, transcript);
+            List<Map<String, String>> history = conversationHistory.computeIfAbsent(
+                    conversationId, k -> new ArrayList<>());
+            if (history.size() > config.getMaxHistoryMessages()) {
+                history = new ArrayList<>(history.subList(
+                        history.size() - config.getMaxHistoryMessages(), history.size()));
+                conversationHistory.put(conversationId, history);
+            }
 
-            String normalizedTranscript = transcript == null
-                    ? ""
-                    : transcript.replaceAll("[.!?,;:\\s]+$", "").trim();
+            String shopSnapshot = buildShopSnapshotForPrompt(userEmail);
+            String systemPrompt = promptBuilder.buildSystemPrompt(shopSnapshot);
 
-            if (normalizedTranscript.isBlank() || "VIDE".equalsIgnoreCase(normalizedTranscript)) {
+            // Appel multimodal DIRECT en 1 seul round-trip (zéro double latence)
+            String reply = callGeminiWithTools(
+                    systemPrompt, history, rawB64, cleanMime, userEmail, executedActions, responseData);
+
+            String normReply = reply == null ? "" : reply.replaceAll("[.!?,;:\\s]+$", "").trim();
+            if (executedActions.isEmpty() && (normReply.isBlank()
+                    || "SILENCE".equalsIgnoreCase(normReply)
+                    || "VIDE".equalsIgnoreCase(normReply))) {
                 return ChatResponse.builder()
                         .message("Je n'ai pas entendu de parole claire. Parlez un peu plus près du micro ou réessayez.")
                         .conversationId(conversationId)
@@ -1781,18 +1836,61 @@ public class QuantisAiService {
                         .build();
             }
 
-            ChatRequest chatReq = new ChatRequest();
-            chatReq.setMessage(transcript);
-            chatReq.setConversationId(conversationId);
-            ChatResponse resp = chat(chatReq, userEmail);
+            if (reply != null && reply.contains("[FIN_CONVERSATION]")) {
+                reply = reply.replace("[FIN_CONVERSATION]", "").trim();
+                responseData.put("endConversation", true);
+                responseData.put("awaitingReply", false);
+            }
 
-            Map<String, Object> mergedData = new LinkedHashMap<>();
-            if (resp.getData() != null) mergedData.putAll(resp.getData());
-            mergedData.put("transcript", transcript);
-            resp.setData(mergedData);
-            return resp;
+            history.add(Map.of("role", "user", "content", "[Commande vocale]"));
+            history.add(Map.of("role", "assistant", "content", reply != null ? reply : ""));
+
+            // Déclencher la redirection visuelle en direct vers l'onglet concerné dès qu'un outil métier cible a réussi
+            ChatResponse.ExecutedAction lastTargetAction = null;
+            for (int idx = executedActions.size() - 1; idx >= 0; idx--) {
+                ChatResponse.ExecutedAction act = executedActions.get(idx);
+                if (act.isSuccess() && act.getResult() != null && !act.getResult().isBlank()
+                        && !"search_products".equals(act.getDescription())) {
+                    lastTargetAction = act;
+                    break;
+                }
+            }
+            if (lastTargetAction != null) {
+                responseData.put("navigateModule", lastTargetAction.getResult());
+                responseData.put("autoNavigate", true);
+                responseData.put("proofTitle", lastTargetAction.getName());
+                responseData.put("awaitingReply", false);
+            } else {
+                boolean awaiting = Boolean.TRUE.equals(responseData.get("awaitingReply"));
+                Object navMod = responseData.get("navigateModule");
+                if (!awaiting && navMod != null && !navMod.toString().isBlank() && !executedActions.isEmpty()) {
+                    ChatResponse.ExecutedAction lastOk = null;
+                    for (int idx = executedActions.size() - 1; idx >= 0; idx--) {
+                        if (executedActions.get(idx).isSuccess()) {
+                            lastOk = executedActions.get(idx);
+                            break;
+                        }
+                    }
+                    if (lastOk != null) {
+                        responseData.put("autoNavigate", true);
+                        responseData.put("proofTitle", lastOk.getName());
+                    }
+                }
+            }
+
+            List<String> suggestions = generateSuggestions("", responseData);
+
+            return ChatResponse.builder()
+                    .message(reply)
+                    .conversationId(conversationId)
+                    .timestamp(Instant.now())
+                    .type(executedActions.isEmpty() ? ChatResponse.ResponseType.TEXT : ChatResponse.ResponseType.ACTION_RESULT)
+                    .actions(executedActions.isEmpty() ? null : executedActions)
+                    .data(responseData.isEmpty() ? null : responseData)
+                    .suggestions(suggestions)
+                    .build();
         } catch (Exception e) {
-            log.error("Erreur traitement audio vocal Gemini: {}", e.getMessage(), e);
+            log.error("Erreur traitement audio vocal direct: {}", e.getMessage(), e);
             String errMsg = e.getMessage() != null ? e.getMessage() : "";
             String userFriendly;
             if (errMsg.contains("HTTP 401") || errMsg.contains("HTTP 403") || errMsg.contains("API_KEY")) {

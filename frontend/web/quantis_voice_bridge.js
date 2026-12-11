@@ -249,7 +249,7 @@
     _silenceTimer: null,
     _idleTimer: null,
     _currentAccumulatedText: '',
-    SILENCE_TIMEOUT: 1800,  // 1.8s de silence après avoir parlé -> validation auto !
+    SILENCE_TIMEOUT: 1150,  // 1.15s de silence après avoir parlé -> validation auto rapide
     IDLE_TIMEOUT: 12000,    // 12s sans aucune parole -> mise en veille douce du micro
     
     start: function(lang, callbacks) {
@@ -799,7 +799,7 @@
       return !!AC && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     },
 
-    // Encode directement les blocs Float32 PCM en WAV 16 kHz mono 16-bit (synchrone, ~2ms)
+    // Coupe les silences début/fin et encode directement en WAV 8 kHz mono 16-bit ultra-léger (~3x plus petit sur 4G)
     _encodeChunksToWavBase64: function(chunks, srcRate) {
       let totalLen = 0;
       for (let i = 0; i < chunks.length; i++) totalLen += chunks[i].length;
@@ -812,9 +812,28 @@
         pos += chunks[i].length;
       }
 
-      const targetRate = 16000;
+      // Découpe intelligente des silences au début et à la fin (avec marge de 200ms avant / 220ms après)
+      const trimAmp = 0.014;
+      let startIdx = 0;
+      let endIdx = totalLen;
+      for (let i = 0; i < totalLen; i += 64) {
+        if (Math.abs(merged[i]) > trimAmp) {
+          startIdx = Math.max(0, i - Math.floor(srcRate * 0.20));
+          break;
+        }
+      }
+      for (let i = totalLen - 1; i >= startIdx; i -= 64) {
+        if (Math.abs(merged[i]) > trimAmp) {
+          endIdx = Math.min(totalLen, i + Math.floor(srcRate * 0.22));
+          break;
+        }
+      }
+      const trimmedLen = Math.max(1, endIdx - startIdx);
+
+      // 8 kHz bande vocale téléphonique : parfaitement intelligible et 2x plus rapide à uploader/décoder
+      const targetRate = 8000;
       const ratio = srcRate / targetRate;
-      const outLen = Math.max(1, Math.floor(totalLen / ratio));
+      const outLen = Math.max(1, Math.floor(trimmedLen / ratio));
       const dataSize = outLen * 2;
       const buffer = new ArrayBuffer(44 + dataSize);
       const view = new DataView(buffer);
@@ -838,11 +857,11 @@
 
       let offset = 44;
       for (let i = 0; i < outLen; i++) {
-        const start = Math.floor(i * ratio);
-        const end = Math.min(totalLen, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+        const s0 = startIdx + Math.floor(i * ratio);
+        const s1 = Math.min(endIdx, Math.max(s0 + 1, startIdx + Math.floor((i + 1) * ratio)));
         let sum = 0;
-        for (let j = start; j < end; j++) sum += merged[j];
-        const sample = Math.max(-1, Math.min(1, sum / (end - start)));
+        for (let j = s0; j < s1; j++) sum += merged[j];
+        const sample = Math.max(-1, Math.min(1, sum / (s1 - s0)));
         view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
         offset += 2;
       }
@@ -972,8 +991,8 @@
       } else if (this._hasSpeech) {
         if (this._silenceSince === 0) {
           this._silenceSince = now;
-        } else if (now - this._silenceSince >= 1600 && elapsed >= 900) {
-          console.log('[AudioRecorderFallback] Fin de phrase détectée -> envoi WAV 16kHz synchrone.');
+        } else if (now - this._silenceSince >= 950 && elapsed >= 700) {
+          console.log('[AudioRecorderFallback] Fin de phrase détectée -> envoi WAV 8kHz rapide.');
           this.stop(false);
         }
       } else {
